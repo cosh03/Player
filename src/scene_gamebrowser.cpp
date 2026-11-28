@@ -31,6 +31,11 @@
 #include "bitmap.h"
 #include "audio.h"
 #include "output.h"
+#ifdef PLAYER_PSP
+#include "platform/psp/rpgp_launch.h"
+// EBOOT that started us (main.cpp): RetroArch returns there when the ROM game is quit
+extern std::string psp_eboot_path;
+#endif
 
 Scene_GameBrowser::Scene_GameBrowser() {
 	type = Scene::GameBrowser;
@@ -189,6 +194,29 @@ void Scene_GameBrowser::BootGame() {
 		game_loading = false;
 		return;
 	}
+
+#ifdef PLAYER_PSP
+	if (!gamelist_window->GetGameEntry().rom_kind.empty()) {
+		// RPG Pocket ROM game: start the RetroArch core with it (does not return on success)
+		const auto& ge = gamelist_window->GetGameEntry();
+		// "rom" is a file in the game folder, or a full ms0:/ path (one ROM shared with a standalone icon)
+		std::string rom = ge.rom_file.find(':') != std::string::npos ? ge.rom_file :
+			gamelist_window->GetBaseFilesystem().GetFullPath() + "/" + ge.dir_name + "/" + ge.rom_file;
+		const char* core = ge.rom_core.empty() ? rpgp_core_for_kind(ge.rom_kind.c_str()) : ge.rom_core.c_str();
+		char err[512] = {};
+		Output::Debug("Starting {} game {} with {}", ge.rom_kind, rom, core ? core : "?");
+		rpgp_chain_core(nullptr, core, rom.c_str(), psp_eboot_path.c_str(), err, sizeof(err));
+		std::string msg = err;
+		for (auto& c : msg) {
+			if (c == '\n') c = ' ';
+		}
+		Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Buzzer));
+		Output::Warning("{}", msg);
+		load_window->SetVisible(false);
+		game_loading = false;
+		return;
+	}
+#endif
 
 	auto entry = gamelist_window->GetFilesystemEntry();
 

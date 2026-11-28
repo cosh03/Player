@@ -52,6 +52,9 @@ PSP_HEAP_SIZE_KB(-1024);
 std::string psp_project_path;
 #endif
 
+// Path of this EBOOT (argv[0]): RetroArch cores started for ROM games come back here
+std::string psp_eboot_path;
+
 // Set by the HOME button callback, checked by PspUi::ProcessEvents
 volatile bool psp_exit_requested = false;
 
@@ -152,6 +155,9 @@ int main(int argc, char* argv[]) {
 
 	std::vector<std::string> args(argv, argv + argc);
 
+	if (argc > 0 && argv[0]) {
+		psp_eboot_path = argv[0];
+	}
 	std::string project_path = GetProjectPath(argc > 0 ? argv[0] : nullptr);
 	args.push_back("--project-path");
 	args.push_back(project_path);

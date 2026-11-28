@@ -87,6 +87,13 @@ namespace FileFinder {
 	struct GameEntry {
 		std::string dir_name;
 		ProjectType type;
+		/** RPG Pocket ROM game (rpgpocket.json "kind": gba/gb/gbc/nes), else empty */
+		std::string rom_kind = {};
+		/** Title shown instead of dir_name (ROM games) */
+		std::string title = {};
+		/** ROM file name inside the folder, emulator core override */
+		std::string rom_file = {};
+		std::string rom_core = {};
 	};
 
 	/**

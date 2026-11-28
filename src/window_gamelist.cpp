@@ -22,6 +22,51 @@
 #include "font.h"
 #include "output.h"
 #include "system.h"
+#include <cstdio>
+
+#ifdef PLAYER_PSP
+namespace {
+	// Value of a top-level "key": "string" pair (enough for RPG Pocket's rpgpocket.json; the slim
+	// PSP build has no JSON library). Handles \" and \\ escapes, \uXXXX is kept as is.
+	std::string JsonString(const std::string& text, const char* key) {
+		std::string pat = std::string("\"") + key + "\"";
+		size_t pos = text.find(pat);
+		if (pos == std::string::npos) return {};
+		pos = text.find_first_not_of(" \t\r\n", pos + pat.size());
+		if (pos == std::string::npos || text[pos] != ':') return {};
+		pos = text.find_first_not_of(" \t\r\n", pos + 1);
+		if (pos == std::string::npos || text[pos] != '"') return {};
+		std::string out;
+		for (++pos; pos < text.size() && text[pos] != '"'; ++pos) {
+			if (text[pos] == '\\' && pos + 1 < text.size()) {
+				++pos;
+				out += text[pos] == 'n' ? ' ' : text[pos];
+			} else {
+				out += text[pos];
+			}
+		}
+		return out;
+	}
+
+	// RPG Pocket marks ROM game folders with rpgpocket.json ("kind": gba/gb/gbc/nes, "rom", "title")
+	void ReadRomManifest(const FilesystemView& fs, FileFinder::GameEntry& ge) {
+		std::string path = fs.GetFullPath() + "/" + ge.dir_name + "/rpgpocket.json";
+		FILE* f = std::fopen(path.c_str(), "rb");
+		if (!f) return;
+		char buf[4096];
+		size_t n = std::fread(buf, 1, sizeof(buf), f);
+		std::fclose(f);
+		std::string text(buf, n);
+		std::string kind = JsonString(text, "kind");
+		if (kind != "gba" && kind != "gb" && kind != "gbc" && kind != "nes") return;
+		ge.rom_file = JsonString(text, "rom");
+		if (ge.rom_file.empty()) return;
+		ge.rom_kind = kind;
+		ge.title = JsonString(text, "title");
+		ge.rom_core = JsonString(text, "core");
+	}
+}
+#endif
 
 Window_GameList::Window_GameList(int ix, int iy, int iwidth, int iheight) :
 	Window_Selectable(ix, iy, iwidth, iheight) {
@@ -92,6 +137,9 @@ bool Window_GameList::Refresh(FilesystemView filesystem_base, bool show_dotdot) 
 #else
 			game_entries.push_back({ dir.second.name, FileFinder::ProjectType::Unknown });
 #endif
+#ifdef PLAYER_PSP
+			ReadRomManifest(base_fs, game_entries.back());
+#endif
 		}
 	}
 
@@ -149,6 +197,13 @@ void Window_GameList::DrawItem(int index) {
 	auto color = Font::ColorDefault;
 #endif
 
+	if (!ge.rom_kind.empty()) {
+		// ROM game: its title and the system on the right
+		contents->TextDraw(rect.x, rect.y, color, ge.title.empty() ? ge.dir_name : ge.title);
+		contents->TextDraw(rect.width, rect.y, Font::ColorCritical, Utils::UpperCase(ge.rom_kind), Text::AlignRight);
+		return;
+	}
+
 	contents->TextDraw(rect.x, rect.y, color, ge.dir_name);
 
 	if (ge.type > FileFinder::ProjectType::Supported) {
@@ -198,6 +253,14 @@ void Window_GameList::DrawErrorText(bool show_dotdot) {
 bool Window_GameList::HasValidEntry() {
 	size_t minval = show_dotdot ? 1 : 0;
 	return game_entries.size() > minval;
+}
+
+const FileFinder::GameEntry& Window_GameList::GetGameEntry() const {
+	return game_entries[GetIndex()];
+}
+
+FilesystemView Window_GameList::GetBaseFilesystem() const {
+	return base_fs;
 }
 
 FileFinder::FsEntry Window_GameList::GetFilesystemEntry() const {
