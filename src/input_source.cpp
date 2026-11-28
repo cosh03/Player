@@ -58,15 +58,46 @@ void Input::UiSource::DoUpdate(bool system_only) {
 	UpdateGamepad();
 	UpdateTouch();
 
+	// "Move with": which controls give the four directions. The bindings are not changed;
+	// the analog stick always counts for directions unless "D-pad only" is chosen.
+	const auto move_with = cfg.move_with.Get();
+	auto is_direction = [](Input::InputButton b) {
+		return b == Input::UP || b == Input::DOWN || b == Input::LEFT || b == Input::RIGHT;
+	};
+	auto is_dpad = [](Input::Keys::InputKey k) {
+		return k == Input::Keys::JOY_DPAD_UP || k == Input::Keys::JOY_DPAD_DOWN
+			|| k == Input::Keys::JOY_DPAD_LEFT || k == Input::Keys::JOY_DPAD_RIGHT;
+	};
+	auto is_stick = [](Input::Keys::InputKey k) {
+		return k == Input::Keys::JOY_LSTICK_UP || k == Input::Keys::JOY_LSTICK_DOWN
+			|| k == Input::Keys::JOY_LSTICK_LEFT || k == Input::Keys::JOY_LSTICK_RIGHT;
+	};
+
 	for (auto& bm: cfg.buttons) {
 		if (keymask[bm.second]) {
 			continue;
+		}
+
+		if (is_direction(bm.first)) {
+			if ((move_with == ConfigEnum::MoveWith::StickOnly && is_dpad(bm.second))
+					|| (move_with == ConfigEnum::MoveWith::DpadOnly && is_stick(bm.second))) {
+				continue;
+			}
 		}
 
 		if (!system_only || Input::IsSystemButton(bm.first)) {
 			pressed_buttons[bm.first] = pressed_buttons[bm.first] || keystates[bm.second] || keystates_virtual[bm.second];
 		}
 	}
+
+#if defined(USE_JOYSTICK_AXIS) && defined(SUPPORT_JOYSTICK_AXIS)
+	if (!system_only && move_with != ConfigEnum::MoveWith::DpadOnly) {
+		pressed_buttons[Input::UP] = pressed_buttons[Input::UP] || keystates[Input::Keys::JOY_LSTICK_UP];
+		pressed_buttons[Input::DOWN] = pressed_buttons[Input::DOWN] || keystates[Input::Keys::JOY_LSTICK_DOWN];
+		pressed_buttons[Input::LEFT] = pressed_buttons[Input::LEFT] || keystates[Input::Keys::JOY_LSTICK_LEFT];
+		pressed_buttons[Input::RIGHT] = pressed_buttons[Input::RIGHT] || keystates[Input::Keys::JOY_LSTICK_RIGHT];
+	}
+#endif
 	keystates_virtual = {};
 
 	Record();
@@ -231,10 +262,32 @@ void Input::Source::UpdateGamepad() {
 
 #if defined(USE_JOYSTICK_AXIS) && defined(SUPPORT_JOYSTICK_AXIS)
 	// Primary Analog Stick (For directions, does not support diagonals)
-	keystates[Input::Keys::JOY_LSTICK_RIGHT] = analog_input.primary.x > JOYSTICK_STICK_SENSIBILITY;
-	keystates[Input::Keys::JOY_LSTICK_LEFT] = analog_input.primary.x < -JOYSTICK_STICK_SENSIBILITY;
-	keystates[Input::Keys::JOY_LSTICK_UP] = analog_input.primary.y < -JOYSTICK_STICK_SENSIBILITY;
-	keystates[Input::Keys::JOY_LSTICK_DOWN] = analog_input.primary.y > JOYSTICK_STICK_SENSIBILITY;
+	// Only the dominant axis counts, so a slightly diagonal push does not alternate between two
+	// directions. Hysteresis: a direction is released below 80% of the dead zone and the axis only
+	// changes when the other one is clearly larger.
+	{
+		const float x = analog_input.primary.x;
+		const float y = analog_input.primary.y;
+		const float ax = std::fabs(x);
+		const float ay = std::fabs(y);
+		const float dead_zone = static_cast<float>(cfg.stick_dead_zone.Get()) / 100.0f;
+		const float release = dead_zone * 0.8f;
+		if (stick_axis == 0) {
+			if (ax >= dead_zone || ay >= dead_zone) {
+				stick_axis = (ax >= ay) ? 1 : 2;
+			}
+		} else if (ax < release && ay < release) {
+			stick_axis = 0;
+		} else if (stick_axis == 1 && ay > ax * 1.3f) {
+			stick_axis = 2;
+		} else if (stick_axis == 2 && ax > ay * 1.3f) {
+			stick_axis = 1;
+		}
+		keystates[Input::Keys::JOY_LSTICK_RIGHT] = stick_axis == 1 && x > 0.0f;
+		keystates[Input::Keys::JOY_LSTICK_LEFT] = stick_axis == 1 && x < 0.0f;
+		keystates[Input::Keys::JOY_LSTICK_UP] = stick_axis == 2 && y < 0.0f;
+		keystates[Input::Keys::JOY_LSTICK_DOWN] = stick_axis == 2 && y > 0.0f;
+	}
 
 	// Secondary Analog Stick (For other things, supports diagonals)
 	if (analog_input.secondary.x > JOYSTICK_STICK_SENSIBILITY || analog_input.secondary.x < -JOYSTICK_STICK_SENSIBILITY ||

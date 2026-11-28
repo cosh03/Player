@@ -23,6 +23,7 @@
 #include "options.h"
 #include "scene_settings.h"
 #include "scene_title.h"
+#include "engine_save.h"
 #include "scene_language.h"
 #include "audio.h"
 #include "audio_secache.h"
@@ -170,7 +171,7 @@ void Scene_Title::vUpdate() {
 
 void Scene_Title::Refresh() {
 	// Enable load game if available
-	continue_enabled = FileFinder::HasSavegame();
+	continue_enabled = FileFinder::HasSavegame() || EngineSave::HasAny();
 	if (continue_enabled) {
 		command_window->SetIndex(1);
 	}

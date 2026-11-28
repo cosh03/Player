@@ -35,6 +35,9 @@ public:
 
 	void Action(int index) override;
 	bool IsSlotValid(int index) override;
+
+	/** Regular slots, then the quick save and autosaves when any exists */
+	int GetSlotCount() const override;
 };
 
 #endif

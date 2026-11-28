@@ -56,6 +56,12 @@ public:
 	void SetDisplayOverride(const std::string& name, int index);
 
 	/**
+	 * Shows a label (e.g. "Quick save") instead of "File N" and, when not empty,
+	 * a detail (e.g. the age of the save) instead of the hero name.
+	 */
+	void SetLabel(std::string label, std::string detail);
+
+	/**
 	 * Set party data displayed in the savegame slot.
 	 *
 	 * @param title the savegame party data to set.
@@ -97,6 +103,8 @@ protected:
 
 	int index = 0;
 	std::string override_name;
+	std::string label;
+	std::string label_detail;
 	int override_index = 0;
 	lcf::rpg::SaveTitle data;
 	bool corrupted = false;

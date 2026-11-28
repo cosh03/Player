@@ -34,6 +34,7 @@ Input::ButtonMappingArray Input::GetDefaultButtonMappings() {
 		{N2, Keys::JOY_SHOULDER_RIGHT}, // Right trigger
 
 		{SETTINGS_MENU, Keys::JOY_START}, // Start
+		{QUICK_SAVE_MENU, Keys::JOY_OTHER_0}, // Select + R (combined in ui.cpp)
 
 		{DOWN, Keys::JOY_DPAD_DOWN}, // Down
 		{LEFT, Keys::JOY_DPAD_LEFT}, // Left
@@ -52,6 +53,7 @@ Input::KeyNamesArray Input::GetInputKeyNames() {
 		{Keys::JOY_SHOULDER_RIGHT, "R Trigger"},
 		{Keys::JOY_START, "Start"},
 		{Keys::JOY_BACK, "Select"},
+		{Keys::JOY_OTHER_0, "Select+R"},
 		{Keys::JOY_DPAD_UP, "D-Pad Up"},
 		{Keys::JOY_DPAD_DOWN, "D-Pad Down"},
 		{Keys::JOY_DPAD_LEFT, "D-Pad Left"},

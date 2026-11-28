@@ -66,6 +66,13 @@ namespace ConfigEnum {
 		Always
 	};
 
+	enum class MoveWith {
+		/** D-pad and analog stick */
+		Both,
+		DpadOnly,
+		StickOnly
+	};
+
 	enum class ShowFps {
 		/** Do not show */
 		OFF,
@@ -85,6 +92,7 @@ namespace ConfigEnum {
 struct Game_ConfigPlayer {
 	StringConfigParam autobattle_algo{ "", "", "", "", "" };
 	StringConfigParam enemyai_algo{ "", "", "", "", "" };
+	BoolConfigParam autosave{ "Autosave", "Save to 3 rotating slots after map changes, won battles and every 5 min", "Player", "Autosave", true };
 	BoolConfigParam settings_autosave{ "Save settings on exit", "Automatically save the settings on exit", "Player", "SettingsAutosave", false };
 	BoolConfigParam settings_in_title{ "Show settings on title screen", "Display settings menu item on the title screen", "Player", "SettingsInTitle", false };
 	BoolConfigParam settings_in_menu{ "Show settings in menu", "Display settings menu item on the menu screen", "Player", "SettingsInMenu", false };
@@ -163,6 +171,18 @@ struct Game_ConfigInput {
 	RangeConfigParam<int> speed_modifier_b{ "Fast Forward B: Speed", "Set fast forward B speed", "Input", "SpeedModifierB", 10, 2, 100 };
 	BoolConfigParam gamepad_swap_analog{ "Gamepad: Swap Analog Sticks", "Swap left and right stick", "Input", "GamepadSwapAnalog", false };
 	BoolConfigParam gamepad_swap_dpad_with_buttons{ "Gamepad: Swap D-Pad with buttons", "Swap D-Pad with ABXY-Buttons", "Input", "GamepadSwapDpad", false };
+	EnumConfigParam<ConfigEnum::MoveWith, 3> move_with{
+		"Move with", "Which controls give directions (walking and menus)", "Input", "MoveWith", ConfigEnum::MoveWith::Both,
+		Utils::MakeSvArray("D-pad and stick", "D-pad only", "Stick only"),
+		Utils::MakeSvArray("both", "dpad", "stick"),
+		Utils::MakeSvArray("Use the D-pad and the analog stick", "Ignore the analog stick for directions", "Ignore the D-pad for directions")};
+	RangeConfigParam<int> stick_dead_zone{ "Stick dead zone", "How far (%) the stick must be pushed. Raise it if the stick drifts", "Input", "StickDeadZone",
+#ifdef PLAYER_PSP
+		40,
+#else
+		60,
+#endif
+		10, 90 };
 	BoolConfigParam gamepad_swap_ab_and_xy{ "Gamepad: Swap AB and XY", "Swap A and B with X and Y", "Input", "GamepadSwapAbxy", false };
 	Input::ButtonMappingArray buttons;
 

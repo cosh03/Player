@@ -67,6 +67,7 @@ public:
 	/** @} */
 
 private:
+	bool r_in_combo = false;
 	int frame_width = 0;
 	int frame_height = 0;
 

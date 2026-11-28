@@ -36,6 +36,8 @@
 #include "audio.h"
 #include "input.h"
 #include "game_dynrpg.h"
+#include "engine_save.h"
+#include "bitmap.h"
 
 using namespace std::chrono_literals;
 
@@ -67,6 +69,10 @@ Scene_Map::~Scene_Map() {
 
 void Scene_Map::Start() {
 	Scene_Debug::ResetPrevIndices();
+	quick_menu.reset();
+	notice_window.reset();
+	notice_frames = 0;
+	quick_request_frames = 0;
 	spriteset.reset(new Spriteset_Map());
 	message_window.reset(new Window_Message(Player::message_box_offset_x, Player::screen_height - MESSAGE_BOX_HEIGHT, MESSAGE_BOX_WIDTH, MESSAGE_BOX_HEIGHT));
 
@@ -239,6 +245,14 @@ void Scene_Map::PreUpdateForegroundEvents(MapUpdateAsyncContext& actx) {
 }
 
 void Scene_Map::vUpdate() {
+	UpdateNotice();
+
+	if (quick_menu) {
+		// The map is paused while the quick save menu is open
+		UpdateQuickMenu();
+		return;
+	}
+
 	if (activate_inn) {
 		UpdateInn();
 		return;
@@ -299,6 +313,149 @@ void Scene_Map::UpdateSceneCalling() {
 
 	if (call != nullptr) {
 		Scene::Push(std::move(call));
+		return;
+	}
+
+	UpdateEngineSave();
+}
+
+bool Scene_Map::IsAtRest(bool require_stopped) const {
+	if (Scene::instance.get() != this || activate_inn || quick_menu || HasRequestedScene()) {
+		return false;
+	}
+	auto& transition = Transition::instance();
+	if (screen_erased_by_event || transition.IsActive() || transition.IsErasedNotActive() || HasDelayFrames()) {
+		return false;
+	}
+	if (Game_Map::GetInterpreter().IsRunning() || Game_Message::IsMessageActive()) {
+		return false;
+	}
+	const auto& player = *Main_Data::game_player;
+	if (player.IsPendingTeleport() || player.IsMoveRouteOverwritten() || player.IsPaused()
+			|| player.IsMenuCalling() || player.IsEncounterCalling() || player.IsBoardingOrUnboarding()) {
+		return false;
+	}
+	if (require_stopped && !player.IsStopping()) {
+		return false;
+	}
+	return !Game_Map::IsAnyEventStarting();
+}
+
+void Scene_Map::UpdateEngineSave() {
+	if (Input::IsTriggered(Input::QUICK_SAVE_MENU)) {
+		// Wait up to half a second for a step in progress to finish
+		quick_request_frames = 30;
+	}
+
+	const bool at_rest = IsAtRest(false);
+	const bool stopped = at_rest && Main_Data::game_player->IsStopping();
+
+	if (quick_request_frames > 0) {
+		if (stopped) {
+			quick_request_frames = 0;
+			OpenQuickMenu();
+		} else if (!at_rest || --quick_request_frames == 0) {
+			quick_request_frames = 0;
+			Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Buzzer));
+			ShowNotice("Can't save right now.", "Try again when you can move.");
+		}
+		return;
+	}
+
+	if (EngineSave::TickAutosave(stopped)) {
+		EngineSave::SaveAuto();
+	}
+}
+
+void Scene_Map::OpenQuickMenu() {
+	notice_frames = 0;
+	notice_window.reset();
+
+	std::string load_text = "Quick load";
+	const bool has_quick = EngineSave::HasQuickSave();
+	if (has_quick) {
+		load_text += " (" + EngineSave::QuickSaveAge() + ")";
+	}
+	quick_menu = std::make_unique<Window_Command>(std::vector<std::string>{
+		"Quick save", std::move(load_text), "Save to slot...", "Cancel" });
+	quick_menu->SetItemEnabled(1, has_quick);
+	quick_menu->SetX((Player::screen_width - quick_menu->GetWidth()) / 2);
+	quick_menu->SetY((Player::screen_height - quick_menu->GetHeight()) / 2);
+	quick_menu->SetZ(Priority_Window + 200);
+	quick_menu->SetIndex(0);
+	Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Decision));
+}
+
+void Scene_Map::CloseQuickMenu() {
+	quick_menu.reset();
+}
+
+void Scene_Map::UpdateQuickMenu() {
+	quick_menu->Update();
+
+	auto play_se = [](int se) {
+		Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(se));
+	};
+
+	if (Input::IsTriggered(Input::CANCEL)) {
+		play_se(Main_Data::game_system->SFX_Cancel);
+		CloseQuickMenu();
+		return;
+	}
+	if (!Input::IsTriggered(Input::DECISION)) {
+		return;
+	}
+
+	switch (quick_menu->GetIndex()) {
+		case 0:
+			CloseQuickMenu();
+			if (EngineSave::SaveQuick()) {
+				play_se(Main_Data::game_system->SFX_Decision);
+				ShowNotice("Quick saved.", nullptr);
+			} else {
+				play_se(Main_Data::game_system->SFX_Buzzer);
+				ShowNotice("Saving failed.", nullptr);
+			}
+			break;
+		case 1:
+			if (!quick_menu->IsItemEnabled(1)) {
+				play_se(Main_Data::game_system->SFX_Buzzer);
+				break;
+			}
+			play_se(Main_Data::game_system->SFX_Decision);
+			CloseQuickMenu();
+			EngineSave::LoadQuick();
+			break;
+		case 2:
+			play_se(Main_Data::game_system->SFX_Decision);
+			CloseQuickMenu();
+			Scene::Push(std::make_shared<Scene_Save>());
+			break;
+		default:
+			play_se(Main_Data::game_system->SFX_Cancel);
+			CloseQuickMenu();
+			break;
+	}
+}
+
+void Scene_Map::ShowNotice(const char* line1, const char* line2) {
+	const int lines = line2 ? 2 : 1;
+	const int width = 200;
+	const int height = lines * 16 + 16;
+	notice_window = std::make_unique<Window_Base>((Player::screen_width - width) / 2, 8, width, height);
+	notice_window->SetContents(Bitmap::Create(width - 16, height - 16));
+	notice_window->SetZ(Priority_Window + 200);
+	auto contents = notice_window->GetContents();
+	contents->TextDraw(Rect(0, 2, width - 16, 16), Font::ColorDefault, line1, Text::AlignCenter);
+	if (line2) {
+		contents->TextDraw(Rect(0, 18, width - 16, 16), Font::ColorDefault, line2, Text::AlignCenter);
+	}
+	notice_frames = 120;
+}
+
+void Scene_Map::UpdateNotice() {
+	if (notice_frames > 0 && --notice_frames == 0) {
+		notice_window.reset();
 	}
 }
 
@@ -318,6 +475,8 @@ void Scene_Map::FinishPendingTeleport(TeleportParams tp) {
 
 	if (Game_Map::GetMapId() != old_map_id) {
 		spriteset->Refresh();
+		// Written once the transfer is done and the player has control again
+		EngineSave::RequestAutosave();
 	}
 	FinishPendingTeleport2(MapUpdateAsyncContext(), tp);
 }

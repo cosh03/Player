@@ -40,8 +40,12 @@ public:
 	bool IsSlotValid(int index) override;
 
 	static std::string GetSaveFilename(const FilesystemView& tree, int slot_id);
-	static bool Save(const FilesystemView& tree, int slot_id, bool prepare_save = true);
-	static bool Save(std::ostream& os, int slot_id, bool prepare_save = true);
+	/**
+	 * @param game_save false for engine saves (quick save, autosave): the save count and the
+	 *   last used slot the game can see stay unchanged
+	 */
+	static bool Save(const FilesystemView& tree, int slot_id, bool prepare_save = true, bool game_save = true);
+	static bool Save(std::ostream& os, int slot_id, bool prepare_save = true, bool game_save = true);
 };
 
 #endif

@@ -66,6 +66,7 @@
 #include "main_data.h"
 #include "output.h"
 #include "player.h"
+#include "engine_save.h"
 #include <lcf/reader_lcf.h>
 #include <lcf/reader_util.h>
 #include "scene_battle.h"
@@ -240,6 +241,7 @@ void Player::MainLoop() {
 	Player::UpdateInput();
 
 	if (!DisplayUi->ProcessEvents()) {
+		EngineSave::OnExitRequested();
 		Scene::PopUntil(Scene::Null);
 		Player::Exit();
 		return;
@@ -251,6 +253,7 @@ void Player::MainLoop() {
 			Player::UpdateInput();
 
 			if (!DisplayUi->ProcessEvents()) {
+				EngineSave::OnExitRequested();
 				Scene::PopUntil(Scene::Null);
 				Player::Exit();
 				return;
@@ -960,6 +963,7 @@ void Player::RestoreBaseResolution() {
 
 void Player::ResetGameObjects() {
 	// The init order is important
+	EngineSave::OnReset();
 	ManiacPatch::GlobalSave::Save(true);
 
 	Main_Data::Cleanup();
@@ -1181,6 +1185,7 @@ void Player::LoadSavegame(const std::string& save_name, int save_id) {
 	Output::Debug("Loading Save {}", save_name);
 
 	bool load_on_map = Scene::instance->type == Scene::Map;
+	EngineSave::OnGameStarted();
 
 	if (!load_on_map) {
 		Main_Data::game_system->BgmFade(800);
@@ -1303,6 +1308,7 @@ static void OnMapFileReady(FileRequestResult*) {
 }
 
 void Player::SetupNewGame() {
+	EngineSave::OnGameStarted();
 	Main_Data::game_system->BgmFade(800, true);
 	Main_Data::game_system->ResetFrameCounter();
 	auto title = Scene::Find(Scene::Title);

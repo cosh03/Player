@@ -37,6 +37,7 @@
 #include "battle_animation.h"
 #include <lcf/reader_util.h>
 #include "scene_battle.h"
+#include "engine_save.h"
 #include "scene_battle_rpg2k.h"
 #include "scene_battle_rpg2k3.h"
 #include "scene_gameover.h"
@@ -613,7 +614,11 @@ void Scene_Battle::EndBattle(BattleResult result) {
 
 	Main_Data::game_party->IncBattleCount();
 	switch (result) {
-		case BattleResult::Victory: Main_Data::game_party->IncWinCount(); break;
+		case BattleResult::Victory:
+			Main_Data::game_party->IncWinCount();
+			// Written once the map is back and the player has control
+			EngineSave::RequestAutosave();
+			break;
 		case BattleResult::Escape: Main_Data::game_party->IncRunCount(); break;
 		case BattleResult::Defeat: Main_Data::game_party->IncDefeatCount(); break;
 		case BattleResult::Abort: break;

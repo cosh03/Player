@@ -22,6 +22,9 @@
 #include "player.h"
 #include "scene_load.h"
 #include "scene_map.h"
+#include "engine_save.h"
+#include "game_constants.h"
+#include "main_data.h"
 
 Scene_Load::Scene_Load() :
 	Scene_File(ToString(lcf::Data::terms.load_game_message)) {
@@ -36,4 +39,12 @@ void Scene_Load::Action(int index) {
 
 bool Scene_Load::IsSlotValid(int index) {
 	return file_windows[index]->IsValid();
+}
+
+int Scene_Load::GetSlotCount() const {
+	int count = Main_Data::game_constants->MaxSaveFiles();
+	if (EngineSave::HasAny()) {
+		count += EngineSave::kSpecialSlotCount;
+	}
+	return count;
 }

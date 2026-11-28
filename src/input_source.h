@@ -161,6 +161,8 @@ namespace Input {
 		KeyStatus keystates_virtual;
 		Point mouse_pos;
 		AnalogInput analog_input;
+		/** Primary stick direction axis: 0 none, 1 horizontal, 2 vertical (hysteresis) */
+		int stick_axis = 0;
 
 		int last_written_frame = -1;
 	};

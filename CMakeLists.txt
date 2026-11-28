@@ -115,6 +115,8 @@ add_library(${PROJECT_NAME} OBJECT
 	src/dynrpg_textplugin.h
 	src/enemyai.cpp
 	src/enemyai.h
+	src/engine_save.cpp
+	src/engine_save.h
 	src/exe_reader.cpp
 	src/exe_reader.h
 	src/exfont.h

@@ -396,6 +396,8 @@ void Window_Settings::RefreshEngine() {
 	auto& cfg = Player::player_config;
 	cfg.Hide();
 
+	AddOption(cfg.autosave, [&cfg](){ cfg.autosave.Toggle(); });
+
 	AddOption(cfg.font1, [this, &cfg]() {
 		font_size.Set(cfg.font1_size.Get());
 		Push(eEngineFont1);
@@ -633,6 +635,8 @@ void Window_Settings::RefreshInput() {
 	AddOption(cfg.gamepad_swap_ab_and_xy, [&cfg](){ cfg.gamepad_swap_ab_and_xy.Toggle(); Input::ResetTriggerKeys(); });
 	AddOption(cfg.gamepad_swap_analog, [&cfg](){ cfg.gamepad_swap_analog.Toggle(); Input::ResetTriggerKeys(); });
 	AddOption(cfg.gamepad_swap_dpad_with_buttons, [&cfg](){ cfg.gamepad_swap_dpad_with_buttons.Toggle(); Input::ResetTriggerKeys(); });
+	AddOption(cfg.move_with, [this, &cfg](){ cfg.move_with.Set(static_cast<ConfigEnum::MoveWith>(GetCurrentOption().current_value)); Input::ResetTriggerKeys(); });
+	AddOption(cfg.stick_dead_zone, [this, &cfg](){ cfg.stick_dead_zone.Set(GetCurrentOption().current_value); });
 	AddOption(cfg.speed_modifier_a, [this, &cfg](){ cfg.speed_modifier_a.Set(GetCurrentOption().current_value); });
 	AddOption(cfg.speed_modifier_b, [this, &cfg](){ cfg.speed_modifier_b.Set(GetCurrentOption().current_value); });
 }
@@ -659,7 +663,7 @@ void Window_Settings::RefreshButtonList() {
 				Input::MOUSE_MIDDLE, Input::MOUSE_RIGHT, Input::SCROLL_UP, Input::SCROLL_DOWN };
 			break;
 		case 1:
-			buttons = {Input::SETTINGS_MENU, Input::TOGGLE_FPS, Input::TOGGLE_FULLSCREEN, Input::TOGGLE_ZOOM,
+			buttons = {Input::SETTINGS_MENU, Input::QUICK_SAVE_MENU, Input::TOGGLE_FPS, Input::TOGGLE_FULLSCREEN, Input::TOGGLE_ZOOM,
 				Input::TAKE_SCREENSHOT, Input::RESET, Input::FAST_FORWARD_A, Input::FAST_FORWARD_B,
 				Input::PAGE_UP, Input::PAGE_DOWN };
 			break;

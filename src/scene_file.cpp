@@ -30,6 +30,7 @@
 #include "bitmap.h"
 #include <lcf/reader_util.h>
 #include "output.h"
+#include "engine_save.h"
 
 #ifdef __EMSCRIPTEN__
 #  include <emscripten.h>
@@ -87,7 +88,16 @@ void Scene_File::UpdateLatestTimestamp(int id, lcf::rpg::Save& savegame) {
 	}
 }
 
+int Scene_File::GetSlotCount() const {
+	return Main_Data::game_constants->MaxSaveFiles();
+}
+
 void Scene_File::PopulateSaveWindow(Window_SaveFile& win, int id) {
+	auto special_label = EngineSave::SlotLabel(id + 1);
+	if (!special_label.empty()) {
+		win.SetLabel(std::move(special_label), {});
+	}
+
 	// Try to access file
 	std::stringstream ss;
 	ss << "Save" << (id <= 8 ? "0" : "") << (id + 1) << ".lsd";
@@ -106,6 +116,10 @@ void Scene_File::PopulateSaveWindow(Window_SaveFile& win, int id) {
 		std::unique_ptr<lcf::rpg::Save> savegame = lcf::LSD_Reader::Load(save_stream, Player::encoding);
 
 		if (savegame) {
+			auto label = EngineSave::SlotLabel(id + 1);
+			if (!label.empty()) {
+				win.SetLabel(std::move(label), EngineSave::FormatAge(savegame->title.timestamp));
+			}
 			PopulatePartyFaces(win, id, *savegame);
 			UpdateLatestTimestamp(id, *savegame);
 		} else {
@@ -122,7 +136,7 @@ void Scene_File::Start() {
 	// Refresh File Finder Save Folder
 	fs = FileFinder::Save();
 
-	for (int i = 0; i < Main_Data::game_constants->MaxSaveFiles(); i++) {
+	for (int i = 0; i < GetSlotCount(); i++) {
 		std::shared_ptr<Window_SaveFile>
 			w(new Window_SaveFile(Player::menu_offset_x, 40 + i * 64, MENU_WIDTH, 64));
 		w->SetIndex(i);
@@ -167,7 +181,7 @@ void Scene_File::RefreshWindows() {
 }
 
 void Scene_File::Refresh() {
-	for (int i = 0; i < Main_Data::game_constants->MaxSaveFiles(); i++) {
+	for (int i = 0; i < GetSlotCount(); i++) {
 		Window_SaveFile *w = file_windows[i].get();
 		PopulateSaveWindow(*w, i);
 		w->Refresh();

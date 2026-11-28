@@ -40,7 +40,9 @@ void Window_SaveFile::UpdateCursorRect() {
 	Rect rect = Rect();
 
 	if (GetActive()) {
-		if (override_index > 0) {
+		if (!label.empty()) {
+			rect = Rect(0, 0, Text::GetSize(*Font::Default(), label).width + 8, 16);
+		} else if (override_index > 0) {
 			rect = Rect(0, 0, Text::GetSize(*Font::Default(), GetSaveFileName()).width + 6, 16);
 		} else {
 			rect = Rect(0, 0, Text::GetSize(*Font::Default(), GetSaveFileName()).width + Text::GetSize(*Font::Default(), " ").width * 5 / 2 + 8, 16);
@@ -73,6 +75,11 @@ void Window_SaveFile::SetDisplayOverride(const std::string& name, int index) {
 	override_index = index;
 }
 
+void Window_SaveFile::SetLabel(std::string label, std::string detail) {
+	this->label = std::move(label);
+	label_detail = std::move(detail);
+}
+
 void Window_SaveFile::SetParty(lcf::rpg::SaveTitle title) {
 	data = std::move(title);
 	has_party = true;
@@ -99,12 +106,16 @@ void Window_SaveFile::Refresh() {
 
 	Font::SystemColor fc = has_save ? Font::ColorDefault : Font::ColorDisabled;
 
-	contents->TextDraw(4, 2, fc, GetSaveFileName());
-	contents->TextDraw(4 + Text::GetSize(*Font::Default(), GetSaveFileName()).width, 2, fc, " ");
-
 	std::stringstream out;
-	out << std::setw(2) << std::setfill(' ') << index + 1;
-	contents->TextDraw(4 + Text::GetSize(*Font::Default(), GetSaveFileName()).width + Text::GetSize(*Font::Default(), " ").width / 2, 2, fc, out.str());
+	if (!label.empty()) {
+		contents->TextDraw(4, 2, fc, label);
+	} else {
+		contents->TextDraw(4, 2, fc, GetSaveFileName());
+		contents->TextDraw(4 + Text::GetSize(*Font::Default(), GetSaveFileName()).width, 2, fc, " ");
+
+		out << std::setw(2) << std::setfill(' ') << index + 1;
+		contents->TextDraw(4 + Text::GetSize(*Font::Default(), GetSaveFileName()).width + Text::GetSize(*Font::Default(), " ").width / 2, 2, fc, out.str());
+	}
 
 	if (corrupted) {
 		contents->TextDraw(4, 16 + 2, Font::ColorKnockout, "Savegame corrupted");
@@ -116,7 +127,9 @@ void Window_SaveFile::Refresh() {
 	}
 
 	out.str("");
-	if (override_index > 0) {
+	if (!label_detail.empty()) {
+		contents->TextDraw(4, 16 + 2, fc, label_detail);
+	} else if (override_index > 0) {
 		out << lcf::Data::terms.file << std::setw(3) << std::setfill(' ') << override_index;
 		contents->TextDraw(4, 16+2, fc, out.str());
 	} else {

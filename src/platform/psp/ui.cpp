@@ -155,7 +155,18 @@ bool PspUi::ProcessEvents() {
 	keys[Input::Keys::JOY_DPAD_RIGHT] = pressed(PSP_CTRL_RIGHT);
 
 	keys[Input::Keys::JOY_SHOULDER_LEFT] = pressed(PSP_CTRL_LTRIGGER);
-	keys[Input::Keys::JOY_SHOULDER_RIGHT] = pressed(PSP_CTRL_RTRIGGER);
+
+	// Select + R is its own key (default: quick save menu). R pressed while Select is held stays
+	// hidden from the game until it is released, so games reading R (N2 by default) don't see it.
+	const bool select = pressed(PSP_CTRL_SELECT);
+	const bool r = pressed(PSP_CTRL_RTRIGGER);
+	if (!r) {
+		r_in_combo = false;
+	} else if (select && !keys[Input::Keys::JOY_SHOULDER_RIGHT]) {
+		r_in_combo = true;
+	}
+	keys[Input::Keys::JOY_OTHER_0] = r_in_combo;
+	keys[Input::Keys::JOY_SHOULDER_RIGHT] = r && !r_in_combo;
 
 	// The PSP only has one analog stick
 	auto normalize = [](unsigned char value) {

@@ -50,6 +50,9 @@ public:
 
 	virtual bool IsSlotValid(int index) = 0;
 
+	/** @return number of slots listed (the regular ones by default) */
+	virtual int GetSlotCount() const;
+
 	bool IsWindowMoving() const;
 
 protected:

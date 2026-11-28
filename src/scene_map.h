@@ -22,6 +22,7 @@
 #include "scene.h"
 #include "spriteset_map.h"
 #include "window_message.h"
+#include "window_command.h"
 #include "window_varlist.h"
 #include "game_clock.h"
 #include "game_map.h"
@@ -37,6 +38,13 @@ public:
 	explicit Scene_Map(int from_save_id);
 
 	~Scene_Map();
+
+	/**
+	 * @param require_stopped also require that the player is not in the middle of a step
+	 * @return whether the player has control: no event running, no message, no pending
+	 *   teleport, no transition and no forced move route (safe for engine saves)
+	 */
+	bool IsAtRest(bool require_stopped) const;
 
 	void Start() override;
 	void StartFromSave(int from_save_id);
@@ -91,6 +99,19 @@ private:
 	void UpdateGraphics() override;
 
 	std::unique_ptr<Window_Message> message_window;
+
+	// Engine quick save menu (Input::QUICK_SAVE_MENU) and autosave
+	void UpdateEngineSave();
+	void OpenQuickMenu();
+	void CloseQuickMenu();
+	void UpdateQuickMenu();
+	void ShowNotice(const char* line1, const char* line2);
+	void UpdateNotice();
+
+	std::unique_ptr<Window_Command> quick_menu;
+	std::unique_ptr<Window_Base> notice_window;
+	int notice_frames = 0;
+	int quick_request_frames = 0;
 
 	int from_save_id = 0;
 	bool screen_erased_by_event = false;
