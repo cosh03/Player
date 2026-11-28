@@ -17,8 +17,10 @@
 
 #include <pspkernel.h>
 #include <pspthreadman.h>
+#include <psppower.h>
 #include <cstdio>
 #include <cstdlib>
+#include <new>
 #include <string>
 #include <vector>
 #include "player.h"
@@ -46,12 +48,48 @@ PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
 // Leave 1 MB of the user memory for the kernel
 PSP_HEAP_SIZE_KB(-1024);
 
+#ifdef PLAYER_PSP_EMU_DEBUG
+std::string psp_project_path;
+#endif
+
+// Set by the HOME button callback, checked by PspUi::ProcessEvents
+volatile bool psp_exit_requested = false;
+
+// Out of memory: a failed allocation releases this reserve and is retried; the main loop then frees
+// the caches at a safe point (PspUi::ProcessEvents) and calls psp_arm_memory_reserve again.
+volatile bool psp_memory_reserve_used = false;
+
+namespace {
+	void* memory_reserve = nullptr;
+
+	void OutOfMemoryHandler() {
+		if (memory_reserve) {
+			std::free(memory_reserve);
+			memory_reserve = nullptr;
+			psp_memory_reserve_used = true;
+			return;
+		}
+		// Nothing left to give back: the allocation fails (abort without exceptions)
+		std::set_new_handler(nullptr);
+	}
+}
+
+void psp_arm_memory_reserve() {
+	if (!memory_reserve) {
+		memory_reserve = std::malloc(1024 * 1024);
+	}
+	std::set_new_handler(OutOfMemoryHandler);
+}
+
 namespace {
 	// Used when argv[0] does not contain the location of the EBOOT
 	constexpr const char* DEFAULT_PROJECT_PATH = "ms0:/PSP/GAME/EasyRPG";
 
-	// The HOME button ends the program
+	// The HOME button ends the program: the main loop sees the flag and shuts down cleanly (a save
+	// or config write in progress finishes). Killed after a few seconds if it does not.
 	int ExitCallback(int /* arg1 */, int /* arg2 */, void* /* common */) {
+		psp_exit_requested = true;
+		sceKernelDelayThread(3 * 1000 * 1000);
 		sceKernelExitGame();
 		return 0;
 	}
@@ -103,19 +141,39 @@ static void LogHeapSize() {
 #endif
 
 int main(int argc, char* argv[]) {
+	// Full speed before anything is loaded (also set again by PspUi)
+	scePowerSetClockFrequency(333, 333, 166);
 	SetupCallbacks();
 #ifdef PLAYER_PSP_AUDIO_STATS
 	LogHeapSize();
 #endif
 
+	psp_arm_memory_reserve();
+
 	std::vector<std::string> args(argv, argv + argc);
 
+	std::string project_path = GetProjectPath(argc > 0 ? argv[0] : nullptr);
 	args.push_back("--project-path");
-	args.push_back(GetProjectPath(argc > 0 ? argv[0] : nullptr));
+	args.push_back(project_path);
+
+#ifdef PLAYER_PSP_EMU_DEBUG
+	// Emulator test builds only (crashes real hardware): extra command line options, e.g.
+	// --new-game --start-map-id 11 --start-position 12 11
+	psp_project_path = project_path;
+	if (FILE* extra = std::fopen((project_path + "/psp-args.txt").c_str(), "r")) {
+		char word[256];
+		while (std::fscanf(extra, "%255s", word) == 1) {
+			args.push_back(word);
+		}
+		std::fclose(extra);
+	}
+#endif
 
 	// Run Player
 	Player::Init(std::move(args));
 	Player::Run();
 
+	// Back to the XMB (returning alone is not guaranteed to do that)
+	sceKernelExitGame();
 	return Player::exit_code;
 }

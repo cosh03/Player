@@ -389,16 +389,24 @@ void Transition::Draw(Bitmap& dst) {
 		// in this case the nearest pixel of the image is choosen (edge handling = extend)
 		int off = (m_size / 2);
 
-		for (int row = 0; row < h + rand; ++row) {
+		// Writes the pixels directly: a FillRect per pixel allocates and frees a pixman image each time,
+		// which is far too slow on weak devices (PSP).
+		auto* dst_pixels = static_cast<uint32_t*>(dst.pixels());
+		const int dst_stride = dst.pitch() / sizeof(uint32_t);
+		const int dst_w = std::min(w, dst.width());
+		const int dst_h = std::min(h, dst.height());
+
+		for (int dst_y = std::max<int>(0, -rand); dst_y < dst_h; ++dst_y) {
+			int row = dst_y + rand;
 			int src_row = std::clamp(((row + off) / m_size) * m_size - off, 0, h - 1);
+			const auto* src_line = static_cast<uint32_t*>(screen_pointer1->pixels()) + src_row * w;
+			auto* dst_line = dst_pixels + dst_y * dst_stride;
 
-			for (int col = 0; col < w + rand; ++col) {
+			for (int dst_x = std::max<int>(0, -rand); dst_x < dst_w; ++dst_x) {
+				int col = dst_x + rand;
 				int src_col = std::clamp(((col + off) / m_size) * m_size - off, 0, w - 1);
-				m_pointer = static_cast<uint32_t*>(screen_pointer1->pixels()) + src_row * w + src_col;
-				dst.pixel_format.uint32_to_rgba(*m_pointer, m_r, m_g, m_b, m_a);
-
-				Rect r(col - rand, row - rand, 1, 1);
-				dst.FillRect(r, Color(m_r, m_g, m_b, 255));
+				dst.pixel_format.uint32_to_rgba(src_line[src_col], m_r, m_g, m_b, m_a);
+				dst_line[dst_x] = dst.pixel_format.rgba_to_uint32_t(m_r, m_g, m_b, 255);
 			}
 		}
 		break;

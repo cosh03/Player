@@ -122,6 +122,9 @@ private:
 	void GenerateAutotileD(short ID);
 	void DrawTile(Bitmap& dst, Bitmap& tile, Bitmap& tone_tile, int x, int y, int row, int col, uint32_t tone_hash, bool allow_fast_blit = true);
 	void DrawTileImpl(Bitmap& dst, Bitmap& tile, Bitmap& tone_tile, int x, int y, int row, int col, uint32_t tone_hash, ImageOpacity op, bool allow_fast_blit);
+	// The toned copy of a tileset, created on first use: without a tone the tileset itself.
+	// A copy for every tileset all the time costs about 1 MB, too much for small devices.
+	Bitmap& ToneTileset(BitmapRef& effect, Bitmap& tileset);
 	void RecalculateAutotile(int x, int y, int tile_id);
 
 	static const int TILES_PER_ROW = 64;

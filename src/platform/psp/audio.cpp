@@ -30,10 +30,14 @@
 #endif
 
 namespace {
-	constexpr int samplerate = 44100;
+	// RPG Maker 2000 games mostly ship 22 kHz sounds: mixing at that rate avoids resampling them
+	// (the resampler needs double math, which the PSP does in software) and halves the mixing and
+	// MIDI synthesis work. The hardware SRC channel converts the output to 44.1 kHz.
+	constexpr int samplerate = 22050;
 	constexpr int channels = 2;
-	// Must be a multiple of PSP_AUDIO_SAMPLE_ALIGN (64)
-	constexpr int samples_per_buf = 1024;
+	// Must be a multiple of PSP_AUDIO_SAMPLE_ALIGN (64). 512 samples at 22 kHz keep the latency
+	// of 1024 samples at 44.1 kHz.
+	constexpr int samples_per_buf = 512;
 	constexpr int bytes_per_frame = channels * 2; // 16 bit samples
 	constexpr int buf_size = samples_per_buf * bytes_per_frame;
 	// How long one block lasts
@@ -85,6 +89,9 @@ namespace {
 #endif
 }
 
+// Set by the output thread when the audio channel cannot be reserved, reported by the main thread
+volatile int psp_audio_error = 0;
+
 static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 	int write = 0;
 
@@ -96,12 +103,23 @@ static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 #ifdef PLAYER_PSP_AUDIO_STATS
 		const uint64_t start = sceKernelGetSystemTimeWide();
 #endif
+		const uint32_t mix_start = sceKernelGetSystemTimeLow();
+#ifdef PLAYER_PSP_AUDIO_STATS
+		const uint64_t start = sceKernelGetSystemTimeWide();
+#endif
 		instance->LockMutex();
 		instance->Decode(ring[write].data, buf_size);
 		instance->UnlockMutex();
 #ifdef PLAYER_PSP_AUDIO_STATS
 		stats.Record(static_cast<uint32_t>(sceKernelGetSystemTimeWide() - start));
 #endif
+		// This thread has a higher priority than the game. When mixing cannot keep up, the ring never
+		// fills up, so it would never wait and the game would freeze. Give the game some time then:
+		// the sound gets gaps, but the game keeps running.
+		const uint32_t mix_us = sceKernelGetSystemTimeLow() - mix_start;
+		if (mix_us > block_us * 6 / 10) {
+			sceKernelDelayThread(mix_us / 2);
+		}
 
 		sceKernelSignalSema(ring_full, 1);
 		write = (write + 1) % ring_blocks;
@@ -114,8 +132,11 @@ static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 static int psp_output_thread(SceSize /* args */, void* /* argp */) {
 	int res = sceAudioSRCChReserve(samples_per_buf, samplerate, channels);
 	if (res < 0) {
-		Output::Error("Failed to reserve PSP audio channel ({:#x})", res);
+		// Output::Error must not run on this thread (it tears down the UI that owns this thread).
+		// The game continues without sound, the main thread reports the error.
+		psp_audio_error = res;
 		sceKernelExitDeleteThread(0);
+		return 0;
 	}
 
 	int read = 0;
@@ -172,8 +193,10 @@ PspAudio::PspAudio(const Game_ConfigAudio& cfg) :
 	// The output thread must not be delayed by the game (main thread priority is 0x20)
 	output_thread = sceKernelCreateThread("EasyRPG Audio Output", &psp_output_thread,
 		0x12, 0x4000, PSP_THREAD_ATTR_USER, nullptr);
+	// The decoders run on the mixer thread, some use a lot of stack; an overflow would silently
+	// overwrite other memory
 	mixer_thread = sceKernelCreateThread("EasyRPG Audio Mixer", &psp_mixer_thread,
-		0x14, 0x10000, PSP_THREAD_ATTR_USER, nullptr);
+		0x14, 0x30000, PSP_THREAD_ATTR_USER, nullptr);
 
 	int res = sceKernelStartThread(output_thread, 0, nullptr);
 	if (res == 0) {

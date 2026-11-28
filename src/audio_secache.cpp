@@ -34,7 +34,11 @@ namespace {
 
 	cache_type cache;
 
+#if defined(PLAYER_PSP)
+	constexpr int cache_limit = 1024 * 1024;
+#else
 	constexpr int cache_limit = 3 * 1024 * 1024;
+#endif
 	int cache_size = 0;
 
 	void FreeCacheMemory() {

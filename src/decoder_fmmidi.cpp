@@ -29,6 +29,10 @@
 FmMidiDecoder::FmMidiDecoder() {
 	note_factory.reset(new midisynth::fm_note_factory());
 	synth.reset(new midisynth::synthesizer(note_factory.get()));
+#if defined(PLAYER_PSP)
+	// Every note costs four FM operators per sample: dense songs would starve the 333 MHz CPU
+	synth->set_max_voices(16);
+#endif
 
 	load_programs();
 }

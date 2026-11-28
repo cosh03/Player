@@ -216,6 +216,18 @@ void TilemapLayer::DrawTile(Bitmap& dst, Bitmap& tileset, Bitmap& tone_tileset, 
 	}
 }
 
+Bitmap& TilemapLayer::ToneTileset(BitmapRef& effect, Bitmap& tileset) {
+	if (tone == Tone()) {
+		return tileset;
+	}
+	if (!effect || effect->width() != tileset.width() || effect->height() != tileset.height()) {
+		effect = Bitmap::Create(tileset.width(), tileset.height());
+		// Which tiles are toned is tracked for all tilesets together: tone them again
+		chipset_tone_tiles.clear();
+	}
+	return *effect;
+}
+
 void TilemapLayer::DrawTileImpl(Bitmap& dst, Bitmap& tileset, Bitmap& tone_tileset, int x, int y, int row, int col, uint32_t tone_hash, ImageOpacity op, bool allow_fast_blit) {
 
 	auto rect = Rect{ col * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE };
@@ -350,7 +362,7 @@ void TilemapLayer::Draw(Bitmap& dst, uint8_t z_order, int render_ox, int render_
 						}
 
 						auto tone_hash = MakeETileHash(id);
-						DrawTile(dst, *chipset, *chipset_effect, map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
+						DrawTile(dst, *chipset, ToneTileset(chipset_effect, *chipset), map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
 					} else if (tile.ID >= BLOCK_C && tile.ID < BLOCK_D) {
 						// If Block C
 
@@ -359,7 +371,7 @@ void TilemapLayer::Draw(Bitmap& dst, uint8_t z_order, int render_ox, int render_
 						int row = 4 + animation_step_c;
 
 						auto tone_hash = MakeCTileHash(tile.ID, animation_step_c);
-						DrawTile(dst, *chipset, *chipset_effect, map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
+						DrawTile(dst, *chipset, ToneTileset(chipset_effect, *chipset), map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
 					} else if (tile.ID < BLOCK_C) {
 						// If Blocks A1, A2, B
 
@@ -371,7 +383,7 @@ void TilemapLayer::Draw(Bitmap& dst, uint8_t z_order, int render_ox, int render_
 
 						// Create tone changed tile
 						auto tone_hash = MakeAbTileHash(tile.ID,  animation_step_ab);
-						DrawTile(dst, *autotiles_ab_screen, *autotiles_ab_screen_effect, map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
+						DrawTile(dst, *autotiles_ab_screen, ToneTileset(autotiles_ab_screen_effect, *autotiles_ab_screen), map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
 					} else {
 						// If blocks D1-D12
 
@@ -382,7 +394,7 @@ void TilemapLayer::Draw(Bitmap& dst, uint8_t z_order, int render_ox, int render_
 						int row = pos.y;
 
 						auto tone_hash = MakeDTileHash(tile.ID);
-						DrawTile(dst, *autotiles_d_screen, *autotiles_d_screen_effect, map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
+						DrawTile(dst, *autotiles_d_screen, ToneTileset(autotiles_d_screen_effect, *autotiles_d_screen), map_draw_x, map_draw_y, row, col, tone_hash, allow_fast_blit);
 					}
 				} else {
 					// If upper layer
@@ -404,7 +416,7 @@ void TilemapLayer::Draw(Bitmap& dst, uint8_t z_order, int render_ox, int render_
 						}
 
 						auto tone_hash = MakeFTileHash(id);
-						DrawTile(dst, *chipset, *chipset_effect, map_draw_x, map_draw_y, row, col, tone_hash);
+						DrawTile(dst, *chipset, ToneTileset(chipset_effect, *chipset), map_draw_x, map_draw_y, row, col, tone_hash);
 					}
 				}
 			}
@@ -671,15 +683,15 @@ BitmapRef TilemapLayer::GenerateAutotiles(int count, const std::unordered_map<ui
 
 void TilemapLayer::SetChipset(BitmapRef const& nchipset) {
 	chipset = nchipset;
-	chipset_effect = Bitmap::Create(chipset->width(), chipset->height());
+	chipset_effect.reset();
 	chipset_tone_tiles.clear();
 
 	if (autotiles_ab_next != 0 && autotiles_d_screen != nullptr && layer == 0) {
 		autotiles_ab_screen = GenerateAutotiles(autotiles_ab_next, autotiles_ab_map);
 		autotiles_d_screen = GenerateAutotiles(autotiles_d_next, autotiles_d_map);
 
-		autotiles_ab_screen_effect = Bitmap::Create(autotiles_ab_screen->width(), autotiles_ab_screen->height());
-		autotiles_d_screen_effect = Bitmap::Create(autotiles_d_screen->width(), autotiles_d_screen->height());
+		autotiles_ab_screen_effect.reset();
+		autotiles_d_screen_effect.reset();
 	}
 }
 
@@ -713,8 +725,8 @@ void TilemapLayer::SetMapData(std::vector<short> nmap_data) {
 		autotiles_ab_screen = GenerateAutotiles(autotiles_ab_next, autotiles_ab_map);
 		autotiles_d_screen = GenerateAutotiles(autotiles_d_next, autotiles_d_map);
 
-		autotiles_ab_screen_effect = Bitmap::Create(autotiles_ab_screen->width(), autotiles_ab_screen->height());
-		autotiles_d_screen_effect = Bitmap::Create(autotiles_d_screen->width(), autotiles_d_screen->height());
+		autotiles_ab_screen_effect.reset();
+		autotiles_d_screen_effect.reset();
 
 		chipset_tone_tiles.clear();
 	}
@@ -976,14 +988,21 @@ void TilemapLayer::SetTone(Tone tone) {
 
 	this->tone = tone;
 
-	if (autotiles_d_screen_effect) {
-		autotiles_d_screen_effect->Clear();
-	}
-	if (autotiles_ab_screen_effect) {
-		autotiles_ab_screen_effect->Clear();
-	}
-	if (chipset_effect) {
-		chipset_effect->Clear();
+	if (tone == Tone()) {
+		// Back to normal: the toned copies are not needed anymore
+		autotiles_d_screen_effect.reset();
+		autotiles_ab_screen_effect.reset();
+		chipset_effect.reset();
+	} else {
+		if (autotiles_d_screen_effect) {
+			autotiles_d_screen_effect->Clear();
+		}
+		if (autotiles_ab_screen_effect) {
+			autotiles_ab_screen_effect->Clear();
+		}
+		if (chipset_effect) {
+			chipset_effect->Clear();
+		}
 	}
 	chipset_tone_tiles.clear();
 }

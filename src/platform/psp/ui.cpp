@@ -17,6 +17,10 @@
 
 // Headers
 #include "ui.h"
+#include <cstdlib>
+#include <new>
+#include "audio_secache.h"
+#include "cache.h"
 #include "bitmap.h"
 #include "color.h"
 #include "game_config.h"
@@ -106,7 +110,28 @@ PspUi::~PspUi() {
 	main_surface = nullptr;
 }
 
+extern volatile bool psp_exit_requested;
+extern volatile int psp_audio_error;
+extern volatile bool psp_memory_reserve_used;
+void psp_arm_memory_reserve();
+
 bool PspUi::ProcessEvents() {
+	if (psp_exit_requested) {
+		return false;
+	}
+	if (psp_memory_reserve_used) {
+		// An allocation ran out of memory and used the reserve: free what can be loaded again
+		psp_memory_reserve_used = false;
+		Cache::Clear();
+		AudioSeCache::Clear();
+		psp_arm_memory_reserve();
+		Output::Warning("PSP: memory ran low, caches were cleared");
+	}
+	if (psp_audio_error != 0) {
+		Output::Warning("PSP: no sound, the audio channel could not be reserved ({:#x})", psp_audio_error);
+		psp_audio_error = 0;
+	}
+
 	SceCtrlData pad = {};
 	sceCtrlPeekBufferPositive(&pad, 1);
 	const unsigned int buttons = pad.Buttons;
@@ -144,7 +169,39 @@ bool PspUi::ProcessEvents() {
 	return true;
 }
 
+#ifdef PLAYER_PSP_EMU_DEBUG
+#include <malloc.h>
+#include <cstdio>
+#include "game_player.h"
+#include "main_data.h"
+extern std::string psp_project_path;
+namespace {
+	// Emulator test builds only (this crashed real hardware): memory.txt gets every new heap peak
+	void TrackMemory() {
+		static int frame = 0;
+		static size_t peak = 0;
+		if (frame++ % 30 != 0) {
+			return;
+		}
+		const struct mallinfo mi = mallinfo();
+		const size_t used = mi.uordblks;
+		if (used >= peak + 256 * 1024) {
+			peak = used;
+			if (FILE* f = std::fopen((psp_project_path + "/memory.txt").c_str(), "a")) {
+				std::fprintf(f, "peak_used_kb=%u heap_kb=%u map=%d\n", static_cast<unsigned>(used / 1024),
+					static_cast<unsigned>(mi.arena / 1024),
+					Main_Data::game_player ? Main_Data::game_player->GetMapId() : 0);
+				std::fclose(f);
+			}
+		}
+	}
+}
+#endif
+
 void PspUi::UpdateDisplay() {
+#ifdef PLAYER_PSP_EMU_DEBUG
+	TrackMemory();
+#endif
 	// Wait for vblank: this makes the buffer we are about to write no longer scanned out
 	sceDisplayWaitVblankStart();
 

@@ -35,13 +35,18 @@ void Plane::Draw(Bitmap& dst) {
 	if (needs_refresh) {
 		needs_refresh = false;
 
-		if (!tone_bitmap ||
+		if (tone_effect == Tone()) {
+			// No tone: the panorama is drawn as is, a toned copy would only waste memory
+			tone_bitmap.reset();
+		} else if (!tone_bitmap ||
 			bitmap->GetWidth() != tone_bitmap->GetWidth() ||
 			bitmap->GetHeight() != tone_bitmap->GetHeight()) {
 			tone_bitmap = Bitmap::Create(bitmap->GetWidth(), bitmap->GetHeight());
 		}
-		tone_bitmap->Clear();
-		tone_bitmap->ToneBlit(0, 0, *bitmap, bitmap->GetRect(), tone_effect, Opacity::Opaque());
+		if (tone_bitmap) {
+			tone_bitmap->Clear();
+			tone_bitmap->ToneBlit(0, 0, *bitmap, bitmap->GetRect(), tone_effect, Opacity::Opaque());
+		}
 	}
 
 	BitmapRef source = tone_effect == Tone() ? bitmap : tone_bitmap;

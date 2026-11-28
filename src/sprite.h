@@ -141,6 +141,10 @@ private:
 	double zoom_x_effect = 1.0;
 	double zoom_y_effect = 1.0;
 	double angle_effect = 0.0;
+	// Whether zoom or angle differ from 1/0. Cached because comparing doubles for every sprite in
+	// every frame is expensive on devices without a double precision FPU (PSP).
+	bool transformed = false;
+	void UpdateTransformed() { transformed = zoom_x_effect != 1.0 || zoom_y_effect != 1.0 || angle_effect != 0.0; }
 	int blend_type_effect = 0;
 	Color blend_color_effect;
 	int waver_effect_depth = 0;
@@ -233,10 +237,12 @@ inline double Sprite::GetZoomY() const {
 
 inline void Sprite::SetZoomX(double zoom_x) {
 	zoom_x_effect = zoom_x;
+	UpdateTransformed();
 }
 
 inline void Sprite::SetZoomY(double zoom_y) {
 	zoom_y_effect = zoom_y;
+	UpdateTransformed();
 }
 
 inline double Sprite::GetAngle() const {
@@ -245,6 +251,7 @@ inline double Sprite::GetAngle() const {
 
 inline void Sprite::SetAngle(double angle) {
 	angle_effect = angle;
+	UpdateTransformed();
 }
 
 inline bool Sprite::GetFlipX() const {

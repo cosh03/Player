@@ -169,6 +169,18 @@ namespace midisynth{
         }
         notes.clear();
     }
+    // Drops the oldest note (only a released one when released_only). Returns whether one was dropped.
+    bool channel::drop_oldest_note(bool released_only)
+    {
+        for(std::vector<NOTE>::iterator i = notes.begin(); i != notes.end(); ++i){
+            if(!released_only || i->status != NOTE::NOTEON){
+                delete i->note;
+                notes.erase(i);
+                return true;
+            }
+        }
+        return false;
+    }
     // Note on. Sound output.
     void channel::note_on(int note, int velocity)
     {
@@ -464,8 +476,13 @@ namespace midisynth{
     int synthesizer::synthesize(int_least16_t* output, std::size_t samples, float rate)
     {
         std::size_t n = samples * 2;
-        std::vector<int_least32_t> buf(n);
-        int num_notes = synthesize_mixing(&buf[0], samples, rate);
+        // Reused between calls: this runs on the audio thread for every block
+        if(mix_buffer.size() < n){
+            mix_buffer.resize(n);
+        }
+        std::fill(mix_buffer.begin(), mix_buffer.begin() + n, 0);
+        int_least32_t* buf = mix_buffer.data();
+        int num_notes = synthesize_mixing(buf, samples, rate);
         if(num_notes){
             for(std::size_t i = 0; i < n; ++i){
                 int_least32_t x = buf[i];
@@ -490,12 +507,36 @@ namespace midisynth{
         }else if(active_sensing > 0){
             active_sensing = std::max(0.0f, active_sensing - samples / rate);
         }
+        if(max_voices > 0){
+            limit_voices();
+        }
         int_least32_t volume = static_cast<int_least32_t>(main_volume) * master_volume / 16384;
         int num_notes = 0;
         for(int i = 0; i < NUM_CHANNELS; ++i){
             num_notes += channels[i]->synthesize(output, samples, rate, volume, master_balance);
         }
         return num_notes;
+    }
+    // Drops notes until at most max_voices are left: released notes first (their sound is fading
+    // out anyway), then the oldest held ones. Channels are visited in turn so no part loses all notes.
+    void synthesizer::limit_voices()
+    {
+        std::size_t total = 0;
+        for(int i = 0; i < NUM_CHANNELS; ++i){
+            total += channels[i]->get_num_notes();
+        }
+        for(int pass = 0; pass < 2 && total > static_cast<std::size_t>(max_voices); ++pass){
+            bool dropped = true;
+            while(dropped && total > static_cast<std::size_t>(max_voices)){
+                dropped = false;
+                for(int i = 0; i < NUM_CHANNELS && total > static_cast<std::size_t>(max_voices); ++i){
+                    if(channels[i]->drop_oldest_note(pass == 0)){
+                        --total;
+                        dropped = true;
+                    }
+                }
+            }
+        }
     }
     // Resets the synthesizer completely.
     void synthesizer::reset()

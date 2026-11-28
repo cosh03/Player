@@ -22,7 +22,8 @@ class AudioDecoderMidi;
 
 #include "audio_decoder_base.h"
 
-#if defined(__wii__) || defined(__3DS__)
+#if defined(__wii__) || defined(__3DS__) || defined(PLAYER_PSP)
+// The PSP mixes at 22050 Hz: synthesizing at 44100 Hz would double the work only to resample it away
 #  define EP_MIDI_FREQ 22050
 #else
 #  define EP_MIDI_FREQ 44100

@@ -94,6 +94,8 @@ namespace midisynth{
         ~channel();
 
         int synthesize(int_least32_t* out, std::size_t samples, float rate, int_least32_t master_volume, int master_balance);
+        std::size_t get_num_notes()const{ return notes.size(); }
+        bool drop_oldest_note(bool released_only);
         void reset_all_parameters();
         void reset_all_controller();
         void all_note_off();
@@ -207,6 +209,9 @@ namespace midisynth{
 
         int synthesize(int_least16_t* output, std::size_t samples, float rate);
         int synthesize_mixing(int_least32_t* output, std::size_t samples, float rate);
+        // Limits how many notes sound at once (0 = no limit). Slow devices cannot synthesize
+        // dense songs in time; the oldest released notes are dropped first.
+        void set_max_voices(int voices){ max_voices = voices; }
         void reset();
         void reset_all_parameters();
         void reset_all_controller();
@@ -249,6 +254,9 @@ namespace midisynth{
         int master_coarse_tuning;
         float master_frequency_multiplier;
         system_mode_t system_mode;
+        int max_voices = 0;
+        std::vector<int_least32_t> mix_buffer;
+        void limit_voices();
         void update_master_frequency_multiplier();
     };
 

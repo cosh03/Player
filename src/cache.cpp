@@ -89,11 +89,32 @@ namespace {
 
 	std::string system2_name;
 
+#if defined(PLAYER_PSP)
+	// A PSP-1000 has about 13 MB of heap for everything, and this only counts images from files
+	constexpr int cache_limit = 4 * 1024 * 1024;
+#else
 	constexpr int cache_limit = 10 * 1024 * 1024;
+#endif
 	size_t cache_size = 0;
+
+	// Expired weak references stay in these maps until the title screen otherwise: every tone or
+	// flash step of every sprite adds one, which slowly fragments a small heap.
+	template <typename Map>
+	void EraseExpired(Map& map) {
+		for (auto it = map.begin(); it != map.end();) {
+			if (it->second.expired()) {
+				it = map.erase(it);
+			} else {
+				++it;
+			}
+		}
+	}
 
 	void FreeBitmapMemory() {
 		auto cur_ticks = Game_Clock::GetFrameTime();
+
+		EraseExpired(cache_effects);
+		EraseExpired(cache_tiles);
 
 		for (auto it = cache.begin(); it != cache.end();) {
 			if (it->second.bitmap.use_count() != 1) {
@@ -499,6 +520,12 @@ BitmapRef Cache::SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, boo
 	const auto it = cache_effects.find(key);
 
 	if (it == cache_effects.end() || it->second.expired() || invalidate) {
+		// Tone fades and flashes create a new entry per sprite and step: drop dead ones regularly
+		static int inserts = 0;
+		if (++inserts % 64 == 0) {
+			EraseExpired(cache_effects);
+		}
+
 		BitmapRef bitmap_effects;
 
 		auto create = [&rect] () -> BitmapRef {

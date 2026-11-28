@@ -105,7 +105,12 @@ private:
 	bool PlayOnChannel(BgmChannel& chan, Filesystem_Stream::InputStream stream, int volume, int pitch, int fadein, int balance);
 	bool PlayOnChannel(SeChannel& chan, std::unique_ptr<AudioSeCache> se, int volume, int pitch, int balance);
 
+#if defined(PLAYER_PSP)
+	// Every playing sound is decoded and mixed on the 333 MHz CPU
+	static constexpr unsigned nr_of_se_channels = 12;
+#else
 	static constexpr unsigned nr_of_se_channels = 31;
+#endif
 	static constexpr unsigned nr_of_bgm_channels = 2;
 
 	BgmChannel BGM_Channels[nr_of_bgm_channels];

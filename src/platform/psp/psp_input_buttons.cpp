@@ -24,8 +24,9 @@
 
 Input::ButtonMappingArray Input::GetDefaultButtonMappings() {
 	return {
-		{CANCEL, Keys::JOY_A}, // Cross
-		{DECISION, Keys::JOY_B}, // Circle
+		// Western layout: Cross confirms, Circle cancels
+		{DECISION, Keys::JOY_A}, // Cross
+		{CANCEL, Keys::JOY_B}, // Circle
 		{FAST_FORWARD_A, Keys::JOY_X}, // Square
 		{SHIFT, Keys::JOY_Y}, // Triangle
 
@@ -59,8 +60,10 @@ Input::KeyNamesArray Input::GetInputKeyNames() {
 }
 
 void Input::GetSupportedConfig(Game_ConfigInput& cfg) {
-	cfg.gamepad_swap_ab_and_xy.SetOptionVisible(true);
-	cfg.gamepad_swap_dpad_with_buttons.SetOptionVisible(true);
+	// No swap options: they swap the buttons after the key names are applied, so the settings menu
+	// would label every face button wrong. Any action can be rebound to any button instead.
+	cfg.gamepad_swap_ab_and_xy.SetOptionVisible(false);
+	cfg.gamepad_swap_dpad_with_buttons.SetOptionVisible(false);
 }
 
 #endif

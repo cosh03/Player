@@ -692,6 +692,15 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "psvita")
 		src/platform/psvita/ui.h)
 elseif(PLAYER_TARGET_PLATFORM STREQUAL "psp")
 	target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_UI=PspUi PLAYER_PSP)
+	# The size optimised (-Os) build is too slow for the per-sample audio code, these files are
+	# optimised for speed instead (the later -O3 wins)
+	set_source_files_properties(src/midisynth.cpp src/decoder_fmmidi.cpp src/midisequencer.cpp
+		src/audio_generic.cpp src/audio_resampler.cpp src/platform/psp/audio.cpp
+		PROPERTIES COMPILE_OPTIONS "-O3")
+	option(PLAYER_PSP_EMU_DEBUG "Emulator test build: psp-args.txt and memory.txt (crashes real hardware)" OFF)
+	if(PLAYER_PSP_EMU_DEBUG)
+		target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_PSP_EMU_DEBUG)
+	endif()
 	option(PLAYER_PSP_AUDIO_STATS "Log how long mixing takes per block to ms0:/PSP/GAME/EasyRPG/audio-stats.txt" OFF)
 	if(PLAYER_PSP_AUDIO_STATS)
 		target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_PSP_AUDIO_STATS)
@@ -1421,6 +1430,19 @@ elseif(PLAYER_CONSOLE_PORT AND NOT PLAYER_TARGET_PLATFORM STREQUAL "libretro")
 			-lpsprtc
 			-lpspuser
 			-lpspsdk)
+		# newlib, libcglue and pthread call kernel functions as well. The linker only pulls those
+		# stubs from libpspuser in a later pass, after the stubs of other libraries, so a library's
+		# stubs end up in two places and psp-fixup-imports assigns them to the wrong library. The
+		# PSP then never links them (sceKernelCreateLwMutex: every FILE and DIR lock is invalid),
+		# and calling one jumps to an invalid address. Pull them in the first pass instead.
+		# builds/psp/check-imports.py verifies the result.
+		target_link_options(easyrpg-player PRIVATE
+			"LINKER:-u,sceKernelCreateLwMutex,-u,sceKernelDeleteLwMutex"
+			"LINKER:-u,sceKernelReferSemaStatus,-u,sceKernelReferThreadStatus"
+			"LINKER:-u,sceKernelDeleteThread,-u,sceKernelExitThread"
+			"LINKER:-u,sceKernelDeleteMsgPipe,-u,sceKernelSendMsgPipe,-u,sceKernelTrySendMsgPipe"
+			"LINKER:-u,sceKernelReceiveMsgPipe,-u,sceKernelTryReceiveMsgPipe,-u,sceKernelReferMsgPipeStatus"
+			"LINKER:-u,sceKernelUtilsMt19937Init,-u,sceKernelUtilsMt19937UInt,-u,sceKernelLibcGettimeofday")
 		option(PLAYER_PSP_LINK_MAP "Write a link map (to see which library costs how much memory)" OFF)
 		if(PLAYER_PSP_LINK_MAP)
 			target_link_options(easyrpg-player PRIVATE "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/psp/easyrpg-player.map")

@@ -21,6 +21,7 @@
 #include <thread>
 #include <cinttypes>
 #include <algorithm>
+#include <cmath>
 
 Game_Clock::Data Game_Clock::data;
 
@@ -28,7 +29,14 @@ Game_Clock::Data Game_Clock::data;
 static constexpr auto _fps_smooth = 2.0f / 121.0f;
 
 Game_Clock::duration Game_Clock::OnNextFrame(time_point now) {
+#if defined(PLAYER_PSP)
+	// A slow device that cannot keep up must not catch up with many logic updates per drawn frame:
+	// each catch-up makes the next frame later still (at x3 fast forward the default cap allows 36
+	// updates per frame). Allow one update more than the speed; the game then runs slower instead.
+	const auto mfa = std::chrono::duration_cast<duration>(GetTargetGameTimeStep() * (std::ceil(data.speed) + 1.0f));
+#else
 	const auto mfa = std::chrono::duration_cast<duration>(data.max_frame_accumulator * data.speed);
+#endif
 
 	const auto dt = now - data.frame_time;
 	data.frame_time = now;

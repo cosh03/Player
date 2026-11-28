@@ -99,13 +99,13 @@ The game is always started from the folder that contains EBOOT.PBP.
 Controls
 --------
   D-Pad / Left analog stick  move and select
-  Cross        cancel
-  Circle       decision
+  Cross        decision
+  Circle       cancel
   Square       fast forward (hold)
   Triangle     shift
   L / R        N1 / N2 (game keys)
   Start        settings menu
-  Select       back
+Every action can be bound to other buttons in the settings menu (Start > Input).
 
 Supported
 ---------

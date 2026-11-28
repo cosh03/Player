@@ -135,7 +135,22 @@ void Output::SetLogCallback(LogCallbackFn fn, LogCallbackUserData userdata) {
 	}
 }
 
+#if defined(PLAYER_PSP)
+#include <pspthreadman.h>
+namespace {
+	// Static initialisation runs on the main thread. Logging is not thread safe: on the PSP the
+	// audio threads preempt the main thread at any point, so messages from them are dropped.
+	const SceUID log_main_thread = sceKernelGetThreadId();
+	bool OnLogThread() { return sceKernelGetThreadId() == log_main_thread; }
+}
+#endif
+
 static void WriteLog(LogLevel lvl, std::string const& msg, Color const& c = Color()) {
+#if defined(PLAYER_PSP)
+	if (!OnLogThread()) {
+		return;
+	}
+#endif
 // skip writing log file
 #ifndef __EMSCRIPTEN__
 	std::string prefix = Output::LogLevelToString(lvl) + ": ";
@@ -149,7 +164,12 @@ static void WriteLog(LogLevel lvl, std::string const& msg, Color const& c = Colo
 		if (last_message.repeat > 0) {
 			output_time() << Output::LogLevelToString(last_message.lvl) << ": " << last_message.msg << " [" << last_message.repeat + 1 << "x]" << std::endl;
 		}
-		output_time() << prefix << msg << std::endl; // flush: the log must survive crashes
+		output_time() << prefix << msg << '\n';
+		if (lvl <= LogLevel::Warning) {
+			// Problems must survive a crash. Flushing every line costs a memory card write per
+			// message, which makes slow devices stutter.
+			Game_Config::GetLogFileOutput().flush();
+		}
 
 		last_message.repeat = 0;
 		last_message.msg = msg;
@@ -269,6 +289,12 @@ void Output::ToggleLog() {
 }
 
 void Output::ErrorStr(std::string const& err) {
+#if defined(PLAYER_PSP)
+	if (!OnLogThread()) {
+		// Tearing down the UI from an audio thread would crash: the error is lost, the game goes on
+		return;
+	}
+#endif
 	WriteLog(LogLevel::Error, err);
 	std::string error = "Error:\n" + err + "\n\nEasyRPG Player will close now.";
 

@@ -90,7 +90,11 @@ else
 fi
 
 # pixman (meson only). No threads, no SIMD: the Allegrex CPU has neither.
-if have_sysroot libpixman-1.a pixman-1/pixman.h; then
+# Always built here, even when the pspdev image has one: that one keeps its fast path cache in
+# thread local storage, which the PSP emulates with a thread id syscall on every single blit.
+# Only the main thread draws, so PIXMAN_NO_TLS (a plain static cache) is safe.
+PIXMAN_STAMP="${WORK}/pixman-${PIXMAN_VERSION}-notls.stamp"
+if [[ -f "${PIXMAN_STAMP}" ]] && have_sysroot libpixman-1.a pixman-1/pixman.h; then
 	log "pixman: already in ${PREFIX}"
 else
 	log "pixman ${PIXMAN_VERSION}"
@@ -113,7 +117,14 @@ endian = 'little'
 
 [properties]
 needs_exe_wrapper = true
+
+[built-in options]
+c_args = ['-DPIXMAN_NO_TLS', '-Wno-error=incompatible-pointer-types']
 EOF
+	# No threads (PIXMAN_NO_TLS), and the PSP compiler rejects the -pthread meson adds for them
+	sed -i "s/^dep_threads = dependency('threads')$/dep_threads = dependency('', required : false)/" \
+		"${WORK}/pixman-${PIXMAN_VERSION}/meson.build"
+	rm -rf "${WORK}/build-pixman"
 	meson setup "${WORK}/build-pixman" "${WORK}/pixman-${PIXMAN_VERSION}" \
 		--cross-file "${WORK}/psp-cross.ini" \
 		--prefix "${PREFIX}" \
@@ -123,9 +134,11 @@ EOF
 		-Dtests=disabled -Ddemos=disabled \
 		-Dmmx=disabled -Dsse2=disabled -Dssse3=disabled -Dvmx=disabled \
 		-Darm-simd=disabled -Dneon=disabled -Da64-neon=disabled \
-		-Dmips-dspr2=disabled -Dloongson-mmi=disabled
+		-Dmips-dspr2=disabled -Dloongson-mmi=disabled \
+		-Db_staticpic=false
 	ninja -C "${WORK}/build-pixman" -j "${JOBS}"
 	ninja -C "${WORK}/build-pixman" install
+	touch "${PIXMAN_STAMP}"
 fi
 
 # fmt
@@ -157,7 +170,8 @@ log "nlohmann_json ${JSON_REF}"
 fetch_git https://github.com/nlohmann/json.git "${JSON_REF}" json
 cmake_lib json "${WORK}/json" -DJSON_BuildTests=OFF -DJSON_Install=ON
 
-# SpeexDSP resampler for sounds that are not 44.1 kHz. (libsamplerate works too, but its
+# SpeexDSP resampler for sounds that are not 22 kHz, built as fixed point: the PSP FPU has no
+# double precision, the floating point build spends most of its time in soft-float code. (libsamplerate works too, but its
 # filter tables alone take 1.4 MB of the PSP's small RAM.) Upstream only has autotools and the
 # resampler is one self contained file, so a small CMake project builds it.
 log "speexdsp ${SPEEXDSP_REF}"
@@ -177,7 +191,7 @@ cat > "${WORK}/speexdsp-cmake/CMakeLists.txt" <<SPEEX_CMAKE
 cmake_minimum_required(VERSION 3.16)
 project(speexdsp C)
 add_library(speexdsp STATIC "${WORK}/speexdsp/libspeexdsp/resample.c")
-target_compile_definitions(speexdsp PRIVATE FLOATING_POINT "EXPORT=")
+target_compile_definitions(speexdsp PRIVATE FIXED_POINT "EXPORT=")
 target_include_directories(speexdsp PRIVATE "${WORK}/speexdsp/include" "${WORK}/speexdsp/include/speex"
 	"${WORK}/speexdsp/libspeexdsp" "${WORK}/speexdsp-cmake/include" "${WORK}/speexdsp-cmake/include/speex")
 file(GLOB SPEEX_HEADERS "${WORK}/speexdsp/include/speex/*.h")

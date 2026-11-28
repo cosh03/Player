@@ -69,6 +69,16 @@ void Sprite::BlitScreen(Bitmap& dst) {
 
 void Sprite::BlitScreenIntern(Bitmap& dst, Bitmap const& draw_bitmap, Rect const& src_rect) const
 {
+	if (!transformed && waver_effect_depth == 0) {
+		// Same result as EffectsBlit without zoom, rotation and waver, minus its double math
+		Opacity opacity(opacity_top_effect, opacity_bottom_effect, bush_effect);
+		if (!opacity.IsTransparent()) {
+			dst.Blit(x - (ox - GetRenderOx()), y - (oy - GetRenderOy()), draw_bitmap, src_rect,
+				opacity, static_cast<Bitmap::BlendMode>(blend_type_effect));
+		}
+		return;
+	}
+
 	double zoom_x = zoom_x_effect;
 	double zoom_y = zoom_y_effect;
 
@@ -79,7 +89,7 @@ void Sprite::BlitScreenIntern(Bitmap& dst, Bitmap const& draw_bitmap, Rect const
 }
 
 BitmapRef Sprite::RefreshBitmap(bool check_oob) {
-	if (check_oob && (zoom_x_effect == 1.0 && zoom_y_effect == 1.0 && angle_effect == 0.0 && waver_effect_depth == 0)) {
+	if (check_oob && !transformed && waver_effect_depth == 0) {
 		// Prevent effect sprite creation when not in the viewport
 		// TODO: Out of bounds math adjustments for zoom, angle and waver
 		// but even without this will catch most of the cases
