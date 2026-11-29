@@ -92,6 +92,8 @@ namespace {
 
 // Set by the output thread when the audio channel cannot be reserved, reported by the main thread
 volatile int psp_audio_error = 0;
+// Blocks of silence played because mixing was late (lastrun.log stats)
+volatile unsigned psp_audio_underruns = 0;
 
 static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 	// The decoders and the resampler use floats: NaN/Inf instead of an exception that kills the game
@@ -103,9 +105,6 @@ static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 			break;
 		}
 
-#ifdef PLAYER_PSP_AUDIO_STATS
-		const uint64_t start = sceKernelGetSystemTimeWide();
-#endif
 		const uint32_t mix_start = sceKernelGetSystemTimeLow();
 #ifdef PLAYER_PSP_AUDIO_STATS
 		const uint64_t start = sceKernelGetSystemTimeWide();
@@ -163,6 +162,8 @@ static int psp_output_thread(SceSize /* args */, void* /* argp */) {
 			started = true;
 		} else {
 			std::memset(out.data, 0, buf_size);
+			// The very first blocks are expected to be silent
+			if (started) ++psp_audio_underruns;
 #ifdef PLAYER_PSP_AUDIO_STATS
 			// The very first blocks are expected to be silent
 			if (started) ++stats.underruns;

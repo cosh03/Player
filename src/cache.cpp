@@ -36,6 +36,9 @@
 #include <lcf/data.h>
 #include "game_clock.h"
 #include "translation.h"
+#ifdef PLAYER_PSP
+#  include "platform/psp/leave.h"
+#endif
 
 using namespace std::chrono_literals;
 
@@ -90,10 +93,14 @@ namespace {
 	std::string system2_name;
 
 #if defined(PLAYER_PSP)
-	// A PSP-1000 has about 13 MB of heap for everything, and this only counts images from files
-	constexpr int cache_limit = 4 * 1024 * 1024;
+	// A PSP-1000 has about 13 MB of heap for everything, and this only counts images from files. The
+	// 64 MB models (extended memory) get the desktop limit.
+	int CacheLimit() {
+		static const int limit = psp_large_memory() ? 10 * 1024 * 1024 : 4 * 1024 * 1024;
+		return limit;
+	}
 #else
-	constexpr int cache_limit = 10 * 1024 * 1024;
+	constexpr int CacheLimit() { return 10 * 1024 * 1024; }
 #endif
 	size_t cache_size = 0;
 
@@ -124,7 +131,7 @@ namespace {
 			}
 
 			auto last_access = cur_ticks - it->second.last_access;
-			bool cache_exhausted = cache_size > cache_limit;
+			bool cache_exhausted = cache_size > CacheLimit();
 			if (cache_exhausted) {
 				if (last_access <= 50ms) {
 					// Used during the last 3 frames, must be important, keep it.

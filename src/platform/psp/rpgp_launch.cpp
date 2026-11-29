@@ -100,7 +100,7 @@ static void prx_next_to(const char *path, char *out, int outlen) {
 	snprintf(out, outlen, "%.*s/kernel_functions.prx", (int)(slash - path), path);
 }
 
-int rpgp_return_to(const char *ret, const char *self) {
+int rpgp_return_to(const char *ret, const char *self, const char *reason) {
 	static char prx[3][256];
 	static char argp[512];
 	int i, n;
@@ -108,8 +108,11 @@ int rpgp_return_to(const char *ret, const char *self) {
 	prx_next_to(self, prx[0], sizeof prx[0]);
 	prx_next_to(ret, prx[1], sizeof prx[1]);
 	snprintf(prx[2], sizeof prx[2], "%s/kernel_functions.prx", RPGP_RA_DIR);
-	/* argv[0] = the EBOOT itself, nothing else: the launcher starts on its home screen */
+	/* argv[0] = the EBOOT itself, argv[1] = "tuprp-return=<reason>": the launcher starts on its home
+	 * screen and knows it was returned to (it then ignores a leftover HOME exit request) */
 	n = snprintf(argp, sizeof argp, "%s", ret) + 1;
+	if (reason && *reason)
+		n += snprintf(argp + n, sizeof argp - n, "tuprp-return=%s", reason) + 1;
 	if (n > (int)sizeof argp) return -1;
 	for (i = 0; i < 3 && !prx_loaded; ++i) {
 		if (prx[i][0] && exists(prx[i]) && load_prx(prx[i]) >= 0)

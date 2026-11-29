@@ -28,6 +28,8 @@
 #include "output.h"
 #include "player.h"
 #include <cstring>
+#include "lastrun.h"
+#include "leave.h"
 #include <pspctrl.h>
 #include <pspdisplay.h>
 #include <psppower.h>
@@ -125,6 +127,7 @@ bool PspUi::ProcessEvents() {
 		Cache::Clear();
 		AudioSeCache::Clear();
 		psp_arm_memory_reserve();
+		lr_line("oom", "1 MB reserve released, caches cleared");
 		Output::Warning("PSP: memory ran low, caches were cleared");
 	}
 	if (psp_audio_error != 0) {
@@ -233,6 +236,8 @@ void PspUi::UpdateDisplay() {
 	sceDisplaySetFrameBuf(VramCached(back_buffer), LINE_SIZE, PSP_DISPLAY_PIXEL_FORMAT_8888,
 		PSP_DISPLAY_SETBUF_NEXTFRAME);
 	back_buffer ^= 1;
+
+	psp_lastrun_frame();
 }
 
 void PspUi::SetScalingMode(ConfigEnum::ScalingMode) {

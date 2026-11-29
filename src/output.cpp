@@ -137,8 +137,8 @@ void Output::SetLogCallback(LogCallbackFn fn, LogCallbackUserData userdata) {
 
 #if defined(PLAYER_PSP)
 #include <pspthreadman.h>
-// platform/psp/main.cpp: chain-loads the TUPRP launcher (when it started the game) or exits to the XMB
-void psp_leave_game();
+#include "platform/psp/lastrun.h"
+#include "platform/psp/leave.h"
 namespace {
 	// Static initialisation runs on the main thread. Logging is not thread safe: on the PSP the
 	// audio threads preempt the main thread at any point, so messages from them are dropped.
@@ -192,9 +192,18 @@ static void HandleErrorOutput(const std::string& err) {
 	// Drawing directly on the screen because message_overlay is not visible
 	// when faded out
 	BitmapRef surface = DisplayUi->GetDisplaySurface();
+#if defined(PLAYER_PSP)
+	// Darker than elsewhere: the small PSP screen makes the text over the game hard to read
+	surface->FillRect(surface->GetRect(), Color(96, 0, 0, 224));
+#else
 	surface->FillRect(surface->GetRect(), Color(255, 0, 0, 128));
+#endif
 
+#if defined(PLAYER_PSP)
+	std::string error = err + "\nPress any button to exit...";
+#else
 	std::string error = err + "\nPress [ENTER] key to exit...";
+#endif
 
 	Text::Draw(*surface, 11, 11, *Font::DefaultBitmapFont(), Color(0, 0, 0, 255), error);
 	Text::Draw(*surface, 10, 10, *Font::DefaultBitmapFont(), Color(255, 255, 255, 255), error);
@@ -203,6 +212,23 @@ static void HandleErrorOutput(const std::string& err) {
 	if (ignore_pause) { return; }
 
 	Input::ResetKeys();
+#if defined(PLAYER_PSP)
+	// A button still held from the game (walking, confirming) would close the screen at once: wait
+	// until everything is released first, then for a new press
+	for (bool released = false; ;) {
+		Game_Clock::SleepFor(1ms);
+		if (!DisplayUi->ProcessEvents() || Player::exit_flag) {
+			break;
+		}
+		// Read the buttons before the first check: ResetKeys alone reports nothing held
+		Input::Update();
+		if (!Input::IsAnyPressed()) {
+			released = true;
+		} else if (released) {
+			break;
+		}
+	}
+#else
 	while (!Input::IsAnyPressed()) {
 #if !defined(USE_LIBRETRO)
 		Game_Clock::SleepFor(1ms);
@@ -213,6 +239,7 @@ static void HandleErrorOutput(const std::string& err) {
 
 		Input::Update();
 	}
+#endif
 }
 
 void Output::Quit() {
@@ -296,17 +323,29 @@ void Output::ErrorStr(std::string const& err) {
 		// Tearing down the UI from an audio thread would crash: the error is lost, the game goes on
 		return;
 	}
+	// lastrun.log first: drawing or the log file can fail as well
+	lr_line("error", err.empty() ? "Error (no message)" : err.c_str());
+	std::string error = err.empty() ? std::string("Error (details in lastrun.log)") :
+		"Error:\n" + err + "\n\nEasyRPG Player will close now.";
+#else
+	std::string error = "Error:\n" + err + "\n\nEasyRPG Player will close now.";
 #endif
 	WriteLog(LogLevel::Error, err);
-	std::string error = "Error:\n" + err + "\n\nEasyRPG Player will close now.";
 
 	static bool recursive_call = false;
 	if (!recursive_call && DisplayUi) {
 		recursive_call = true;
 		// Try platform handler first, then global one
+#if defined(PLAYER_PSP)
+		const unsigned shown = lr_tenths();
+#endif
 		if (!DisplayUi->HandleErrorOutput(error)) {
 			HandleErrorOutput(error);
 		}
+#if defined(PLAYER_PSP)
+		const unsigned closed = lr_tenths();
+		lr_printf("note", "error screen shown t=%u.%u, closed t=%u.%u", shown / 10, shown % 10, closed / 10, closed % 10);
+#endif
 		DisplayUi.reset();
 	} else {
 		// Fallback to Console if the display is not ready yet
@@ -327,7 +366,7 @@ void Output::ErrorStr(std::string const& err) {
 
 #if defined(PLAYER_PSP)
 	// Back to the TUPRP launcher when it started the game, else the XMB (platform/psp/main.cpp)
-	psp_leave_game();
+	psp_leave("error");
 #endif
 
 	// FIXME: No idea how to indicate error from core in libretro
@@ -339,6 +378,14 @@ void Output::WarningStr(std::string const& warn) {
 		return;
 	}
 	WriteLog(LogLevel::Warning, warn, Color(255, 255, 0, 255));
+#if defined(PLAYER_PSP)
+	// The first warnings go to lastrun.log too (not error=: the game goes on)
+	static int lastrun_warnings = 0;
+	if (OnLogThread() && lastrun_warnings < 8) {
+		++lastrun_warnings;
+		lr_line("note", ("warning: " + warn).c_str());
+	}
+#endif
 }
 
 void Output::InfoStr(std::string const& msg) {

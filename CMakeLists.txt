@@ -711,6 +711,9 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "psp")
 		src/platform/psp/audio.cpp
 		src/platform/psp/audio.h
 		src/platform/psp/clock.h
+		src/platform/psp/lastrun.cpp
+		src/platform/psp/lastrun.h
+		src/platform/psp/leave.h
 		src/platform/psp/psp_input_buttons.cpp
 		src/platform/psp/rpgp_launch.cpp
 		src/platform/psp/rpgp_launch.h
@@ -1446,7 +1449,26 @@ elseif(PLAYER_CONSOLE_PORT AND NOT PLAYER_TARGET_PLATFORM STREQUAL "libretro")
 			"LINKER:-u,sceKernelDeleteThread,-u,sceKernelExitThread"
 			"LINKER:-u,sceKernelDeleteMsgPipe,-u,sceKernelSendMsgPipe,-u,sceKernelTrySendMsgPipe"
 			"LINKER:-u,sceKernelReceiveMsgPipe,-u,sceKernelTryReceiveMsgPipe,-u,sceKernelReferMsgPipeStatus"
-			"LINKER:-u,sceKernelUtilsMt19937Init,-u,sceKernelUtilsMt19937UInt,-u,sceKernelLibcGettimeofday")
+			"LINKER:-u,sceKernelUtilsMt19937Init,-u,sceKernelUtilsMt19937UInt,-u,sceKernelLibcGettimeofday"
+			"LINKER:-u,sceKernelTotalFreeMemSize,-u,sceKernelMaxFreeMemSize,-u,sceKernelAllocPartitionMemory"
+			"LINKER:-u,sceKernelFreePartitionMemory,-u,sceKernelGetBlockHeadAddr,-u,sceKernelWaitThreadEnd")
+		# Every way out goes through psp_leave (platform/psp/main.cpp), so a game started by the TUPRP
+		# launcher returns to it: libc's exit/_exit/abort/assert (libcglue would go to the XMB) are wrapped,
+		# and _sbrk to learn the heap size for lastrun.log and the cache limits.
+		target_link_options(easyrpg-player PRIVATE
+			"LINKER:--wrap=exit,--wrap=_exit,--wrap=abort,--wrap=__assert_func,--wrap=_sbrk")
+		# lastrun.log version= (git short hash of the source)
+		set(PLAYER_PSP_VERSION "" CACHE STRING "Version written to lastrun.log (git short hash)")
+		if(NOT PLAYER_PSP_VERSION)
+			execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+				OUTPUT_VARIABLE PLAYER_PSP_VERSION_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+			if(NOT PLAYER_PSP_VERSION_GIT)
+				set(PLAYER_PSP_VERSION_GIT "unknown")
+			endif()
+		else()
+			set(PLAYER_PSP_VERSION_GIT "${PLAYER_PSP_VERSION}")
+		endif()
+		target_compile_definitions(easyrpg-player PRIVATE "PLAYER_PSP_VERSION=\"${PLAYER_PSP_VERSION_GIT}\"")
 		option(PLAYER_PSP_LINK_MAP "Write a link map (to see which library costs how much memory)" OFF)
 		if(PLAYER_PSP_LINK_MAP)
 			target_link_options(easyrpg-player PRIVATE "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/psp/easyrpg-player.map")

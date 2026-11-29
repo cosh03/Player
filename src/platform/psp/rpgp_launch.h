@@ -20,11 +20,12 @@ const char *rpgp_core_for_kind(const char *kind);
 int rpgp_chain_core(const char *ra_dir, const char *core, const char *rom,
                     const char *ret, char *err, int errlen);
 
-/* "Run this game, then return" (TUPRP launch protocol): starts <ret> with argv [0] = <ret>.
+/* "Run this game, then return" (TUPRP launch protocol): starts <ret> with argv [0] = <ret>,
+ * [1] = "tuprp-return=<reason>" (quit | error | home | oom; reason NULL/"" = argv[0] only).
  * kernel_functions.prx is looked for next to <self> (this EBOOT), next to <ret>, then in
  * RPGP_RA_DIR; without it, user-mode sceKernelLoadExec. ret NULL/""/"none"/missing file = -1.
  * Only returns on failure. */
-int rpgp_return_to(const char *ret, const char *self);
+int rpgp_return_to(const char *ret, const char *self, const char *reason);
 
 #ifdef __cplusplus
 }

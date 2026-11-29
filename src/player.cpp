@@ -86,6 +86,9 @@
 #include "message_overlay.h"
 #include "audio_midi.h"
 #include "maniac_patch.h"
+#ifdef PLAYER_PSP
+#  include "platform/psp/lastrun.h"
+#endif
 
 #if defined(__ANDROID__) && !defined(USE_LIBRETRO)
 #include "platform/android/android.h"
@@ -759,6 +762,9 @@ void Player::CreateGameObjects() {
 	}
 
 	LoadDatabase();
+#ifdef PLAYER_PSP
+	lr_milestone("game_loaded");
+#endif
 
 	bool no_rtp_warning_flag = false;
 	Player::has_custom_resolution = false;
@@ -782,6 +788,11 @@ void Player::CreateGameObjects() {
 	}
 
 	UpdateTitle(game_title);
+#ifdef PLAYER_PSP
+	if (!game_title.empty()) {
+		lr_line("title", game_title.c_str());
+	}
+#endif
 
 	if (no_rtp_warning_flag) {
 		Output::Debug("Game does not need RTP (FullPackageFlag=1)");

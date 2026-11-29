@@ -26,6 +26,9 @@
 #include "game_clock.h"
 #include "filefinder.h"
 #include "output.h"
+#ifdef PLAYER_PSP
+#  include "platform/psp/leave.h"
+#endif
 
 using namespace std::chrono_literals;
 
@@ -35,9 +38,13 @@ namespace {
 	cache_type cache;
 
 #if defined(PLAYER_PSP)
-	constexpr int cache_limit = 1024 * 1024;
+	// 3 MB like on desktop on the 64 MB models (extended memory)
+	int CacheLimit() {
+		static const int limit = psp_large_memory() ? 3 * 1024 * 1024 : 1024 * 1024;
+		return limit;
+	}
 #else
-	constexpr int cache_limit = 3 * 1024 * 1024;
+	constexpr int CacheLimit() { return 3 * 1024 * 1024; }
 #endif
 	int cache_size = 0;
 
@@ -51,7 +58,7 @@ namespace {
 				continue;
 			}
 
-			if (cache_size <= cache_limit && cur_time - it->second->last_access < 3s) {
+			if (cache_size <= CacheLimit() && cur_time - it->second->last_access < 3s) {
 				// Below memory limit and last access < 3s
 				++it;
 				continue;

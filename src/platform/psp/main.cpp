@@ -19,13 +19,24 @@
 #include <pspthreadman.h>
 #include <psppower.h>
 #include <pspsdk.h>
+#include <pspsysmem.h>
+#include <malloc.h>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <new>
 #include <string>
 #include <vector>
 #include "player.h"
+#include "lastrun.h"
+#include "leave.h"
 #include "rpgp_launch.h"
+
+#ifndef PLAYER_PSP_VERSION
+#  define PLAYER_PSP_VERSION "unknown"
+#endif
 
 #include <cerrno>
 #include <sys/types.h>
@@ -47,8 +58,39 @@ int ftruncate(int /* fd */, off_t /* length */) {
 
 PSP_MODULE_INFO("EasyRPG Player", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
-// Leave 1 MB of the user memory for the kernel
+// Leave 1 MB of the user memory for the kernel. Negative = everything else, so the heap follows what the
+// console gives: ~23 MB on a PSP-1000, ~51 MB on a PSP-2000/3000/Street (EBOOT MEMSIZE=1, CMakeLists.txt)
 PSP_HEAP_SIZE_KB(-1024);
+
+// Size of the libc heap block, measured when libcglue's _sbrk sets it up (linked with --wrap=_sbrk):
+// the heap size is not exported, and probing it by allocating until it fails crashes real hardware.
+namespace {
+	volatile unsigned heap_bytes = 0;
+}
+
+extern "C" {
+void* __real__sbrk(ptrdiff_t incr);
+void* __wrap__sbrk(ptrdiff_t incr) {
+	if (heap_bytes != 0) {
+		return __real__sbrk(incr);
+	}
+	// The first call allocates the whole heap block from the user partition
+	const SceSize before = sceKernelMaxFreeMemSize();
+	void* res = __real__sbrk(incr);
+	const SceSize after = sceKernelMaxFreeMemSize();
+	if (before > after) {
+		heap_bytes = before - after;
+	}
+	return res;
+}
+}
+
+unsigned psp_heap_kb() {
+	if (heap_bytes == 0) {
+		std::free(std::malloc(16));
+	}
+	return heap_bytes / 1024;
+}
 
 #ifdef PLAYER_PSP_EMU_DEBUG
 std::string psp_project_path;
@@ -76,13 +118,16 @@ namespace {
 
 	void OutOfMemoryHandler() {
 		if (memory_reserve) {
+			// Logged by PspUi::ProcessEvents (this may run on an audio thread)
 			std::free(memory_reserve);
 			memory_reserve = nullptr;
 			psp_memory_reserve_used = true;
 			return;
 		}
-		// Nothing left to give back: the allocation fails (abort without exceptions)
-		std::set_new_handler(nullptr);
+		// Nothing left to give back. Throwing std::bad_alloc would end in abort() (no exceptions in
+		// the engine): leave the same way as every other exit instead.
+		lr_line("oom", "operator new failed, the 1 MB reserve was already used");
+		psp_leave("oom");
 	}
 }
 
@@ -97,31 +142,91 @@ namespace {
 	volatile bool return_started = false;
 }
 
-// Leaves the program: chain-loads the return EBOOT when there is one (only returns when that
-// fails), else the XMB. Called once the game has shut down (audio threads stopped, files closed):
-// at the end of main, and by Output::Error (libcglue's exit() skips atexit handlers).
-void psp_leave_game() {
+// The one way out of the program (leave.h): chain-loads the return EBOOT when the TUPRP launcher started
+// the game, else the XMB. lastrun.log gets exit= (first caller only) and leave= right before.
+void psp_leave(const char* reason) {
+	lr_exit(reason);
 	if (!return_started && !psp_return_eboot.empty()) {
 		return_started = true;
-		rpgp_return_to(psp_return_eboot.c_str(), psp_eboot_path.c_str());
+		lr_leave(psp_return_eboot.c_str());
+		// Only returns when the chain-load failed
+		rpgp_return_to(psp_return_eboot.c_str(), psp_eboot_path.c_str(), reason);
+		lr_line("note", "chain-load failed");
 	}
+	lr_leave(nullptr);
 	sceKernelExitGame();
+	for (;;) {
+		sceKernelDelayThread(1000 * 1000);
+	}
+}
+
+// libc and libstdc++ ways out (linked with --wrap, CMakeLists.txt): exit(), _exit(), abort() (also the end of
+// std::terminate and assert) would go to the XMB through libcglue. They take the shared way out instead.
+extern "C" {
+[[noreturn]] void __wrap_exit(int code) {
+	if (code != 0) {
+		lr_printf("note", "exit(%d) called", code);
+	}
+	psp_leave(code == 0 ? "quit" : "error");
+}
+
+[[noreturn]] void __wrap__exit(int code) {
+	if (code != 0) {
+		lr_printf("note", "_exit(%d) called", code);
+	}
+	psp_leave(code == 0 ? "quit" : "error");
+}
+
+[[noreturn]] void __wrap_abort() {
+	lr_line("error", "abort() called (internal error)");
+	psp_leave("error");
+}
+
+[[noreturn]] void __wrap___assert_func(const char* file, int line, const char* func, const char* expr) {
+	lr_printf("error", "assertion failed: %s\n%s:%d %s", expr ? expr : "?", file ? file : "?", line,
+		func ? func : "");
+	psp_leave("error");
+}
+}
+
+namespace {
+	[[noreturn]] void TerminateHandler() {
+		lr_line("error", "std::terminate (uncaught exception)");
+		psp_leave("error");
+	}
 }
 
 namespace {
 	// Used when argv[0] does not contain the location of the EBOOT
 	constexpr const char* DEFAULT_PROJECT_PATH = "ms0:/PSP/GAME/EasyRPG";
 
-	// The HOME button ends the program: the main loop sees the flag and shuts down cleanly (a save
-	// or config write in progress finishes). Killed after a few seconds if it does not.
-	int ExitCallback(int /* arg1 */, int /* arg2 */, void* /* common */) {
-		psp_exit_requested = true;
+	// HOME -> Yes fallback: the program is left 3 s after the request when the main loop did not get there
+	[[noreturn]] void HomeFallback() {
 		sceKernelDelayThread(3 * 1000 * 1000);
 		if (return_started) {
 			// The main thread is already starting the launcher
 			sceKernelDelayThread(3 * 1000 * 1000);
 		}
-		psp_leave_game();
+		psp_leave("home");
+	}
+
+	int HomeFallbackThread(SceSize /* args */, void* /* argp */) {
+		HomeFallback();
+	}
+
+	// The HOME button ends the program: the main loop sees the flag and shuts down cleanly (a save
+	// or config write in progress finishes). The callback itself returns at once; a thread leaves
+	// after a few seconds if the main loop does not.
+	int ExitCallback(int /* arg1 */, int /* arg2 */, void* /* common */) {
+		if (psp_exit_requested) {
+			return 0;
+		}
+		psp_exit_requested = true;
+		int thid = sceKernelCreateThread("Exit Fallback", HomeFallbackThread, 0x11, 0x4000, PSP_THREAD_ATTR_USER, nullptr);
+		if (thid < 0 || sceKernelStartThread(thid, 0, nullptr) < 0) {
+			// No thread: wait here
+			HomeFallback();
+		}
 		return 0;
 	}
 
@@ -158,6 +263,56 @@ namespace {
 	}
 }
 
+extern volatile unsigned psp_audio_underruns;
+
+namespace {
+	// Free memory for the game: the part of the heap block malloc has not taken yet, what malloc holds
+	// free, and the rest of the user partition (mallinfo walks the free lists, it does not allocate)
+	unsigned FreeMemKb() {
+		const struct mallinfo mi = mallinfo();
+		const unsigned heap = psp_heap_kb() * 1024u;
+		const unsigned untouched = heap > static_cast<unsigned>(mi.arena) ? heap - mi.arena : 0;
+		return (untouched + mi.fordblks + sceKernelTotalFreeMemSize()) / 1024;
+	}
+
+	void WriteMemLine(const char* key) {
+		const unsigned free_kb = sceKernelTotalFreeMemSize() / 1024;
+		const unsigned heap_kb = psp_heap_kb();
+		lr_printf(key, "free_kb=%u max_kb=%u total_kb=%u heap_kb=%u", free_kb,
+			static_cast<unsigned>(sceKernelMaxFreeMemSize() / 1024), heap_kb + free_kb, heap_kb);
+	}
+}
+
+// Called by PspUi::UpdateDisplay once per frame: first_frame milestone, stats line every 30 s
+void psp_lastrun_frame() {
+	static uint64_t period_start = 0, last = 0;
+	static unsigned frames = 0, worst_us = 0;
+	const uint64_t now = sceKernelGetSystemTimeWide();
+	if (last == 0) {
+		lr_milestone("first_frame");
+		period_start = last = now;
+		return;
+	}
+	const unsigned dt = static_cast<unsigned>(now - last);
+	last = now;
+	if (dt > worst_us) {
+		worst_us = dt;
+	}
+	++frames;
+	const uint64_t span = now - period_start;
+	if (span >= 30 * 1000 * 1000) {
+		// fps in tenths, integer math only (no float printf)
+		const unsigned fps10 = static_cast<unsigned>(static_cast<uint64_t>(frames) * 10000000ULL / span);
+		char pairs[128];
+		std::snprintf(pairs, sizeof pairs, "fps=%u.%u worst_ms=%u underruns=%u mem_kb=%u", fps10 / 10,
+			fps10 % 10, (worst_us + 500) / 1000, psp_audio_underruns, FreeMemKb());
+		lr_stats(pairs);
+		period_start = now;
+		frames = 0;
+		worst_us = 0;
+	}
+}
+
 #ifdef PLAYER_PSP_AUDIO_STATS
 // Diagnostic only: how much memory is left for the game, found by allocating until it fails
 static void LogHeapSize() {
@@ -182,6 +337,7 @@ int main(int argc, char* argv[]) {
 	// Invalid float operations give NaN/Inf instead of killing the program
 	pspSdkDisableFPUExceptions();
 	SetupCallbacks();
+	std::set_terminate(TerminateHandler);
 #ifdef PLAYER_PSP_AUDIO_STATS
 	LogHeapSize();
 #endif
@@ -212,6 +368,18 @@ int main(int argc, char* argv[]) {
 	args.push_back("--project-path");
 	args.push_back(project_path);
 
+	// lastrun.log in the game folder (format: tuprp-launcher docs/lastrun.md)
+	{
+		std::string name = project_path;
+		auto slash = name.find_last_of('/');
+		if (slash != std::string::npos) {
+			name = name.substr(slash + 1);
+		}
+		lr_start((project_path + "/lastrun.log").c_str(), "easyrpg", PLAYER_PSP_VERSION, name.c_str(),
+			project_path.c_str(), psp_return_eboot.empty() ? "none" : psp_return_eboot.c_str());
+		WriteMemLine("mem");
+	}
+
 #ifdef PLAYER_PSP_EMU_DEBUG
 	// Emulator test builds only (crashes real hardware): extra command line options, e.g.
 	// --new-game --start-map-id 11 --start-position 12 11
@@ -227,9 +395,12 @@ int main(int argc, char* argv[]) {
 
 	// Run Player
 	Player::Init(std::move(args));
+	lr_milestone("booted");
 	Player::Run();
 
 	// Back to the launcher or the XMB (returning alone is not guaranteed to do that)
-	psp_leave_game();
-	return Player::exit_code;
+	if (Player::exit_code != EXIT_SUCCESS) {
+		psp_leave("error");
+	}
+	psp_leave(psp_exit_requested ? "home" : "quit");
 }
