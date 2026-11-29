@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <new>
 #include <string>
@@ -145,6 +146,12 @@ namespace {
 // The one way out of the program (leave.h): chain-loads the return EBOOT when the TUPRP launcher started
 // the game, else the XMB. lastrun.log gets exit= (first caller only) and leave= right before.
 void psp_leave(const char* reason) {
+	// HOME -> "Quit game? Yes" goes to the XMB like every PSP game (exit=home + leave=xmb, sceKernelExitGame), never to
+	// the launcher: the system stays in its exiting state after a HOME quit, so a chain-loaded launcher would get the
+	// leftover request and hang on "Please wait" at its own HOME.
+	if (psp_exit_requested || !strcmp(reason, "home")) {
+		lr_home_exit_game();
+	}
 	lr_exit(reason);
 	if (!return_started && !psp_return_eboot.empty()) {
 		return_started = true;
