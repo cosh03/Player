@@ -1451,7 +1451,11 @@ elseif(PLAYER_CONSOLE_PORT AND NOT PLAYER_TARGET_PLATFORM STREQUAL "libretro")
 			"LINKER:-u,sceKernelReceiveMsgPipe,-u,sceKernelTryReceiveMsgPipe,-u,sceKernelReferMsgPipeStatus"
 			"LINKER:-u,sceKernelUtilsMt19937Init,-u,sceKernelUtilsMt19937UInt,-u,sceKernelLibcGettimeofday"
 			"LINKER:-u,sceKernelTotalFreeMemSize,-u,sceKernelMaxFreeMemSize,-u,sceKernelAllocPartitionMemory"
-			"LINKER:-u,sceKernelFreePartitionMemory,-u,sceKernelGetBlockHeadAddr,-u,sceKernelWaitThreadEnd")
+			"LINKER:-u,sceKernelFreePartitionMemory,-u,sceKernelGetBlockHeadAddr,-u,sceKernelWaitThreadEnd"
+			# lastrun.cpp calls sceIo directly: all of IoFileMgrForUser libcglue uses must come in the same pass
+			"LINKER:-u,sceIoOpen,-u,sceIoWrite,-u,sceIoClose,-u,sceIoLseek32,-u,sceIoRead,-u,sceIoLseek"
+			"LINKER:-u,sceIoDopen,-u,sceIoDread,-u,sceIoDclose,-u,sceIoRemove,-u,sceIoMkdir,-u,sceIoChdir"
+			"LINKER:-u,sceIoSync,-u,sceIoGetstat")
 		# Every way out goes through psp_leave (platform/psp/main.cpp), so a game started by the TUPRP
 		# launcher returns to it: libc's exit/_exit/abort/assert (libcglue would go to the XMB) are wrapped,
 		# and _sbrk to learn the heap size for lastrun.log and the cache limits.
