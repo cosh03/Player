@@ -23,7 +23,7 @@
 /**
  * The one way out of the program, for every exit (title Shutdown, game end, HOME, Output::Error, out of
  * memory, exit/abort/terminate). Writes exit=<reason> and leave= to lastrun.log, then chain-loads the
- * return EBOOT (argv[2] from the TUPRP launcher, which gets argv[1] = "tuprp-return=<reason>"), or exits
+ * return EBOOT (argv[2] from the PSPURP launcher, which gets argv[1] = "pspurp-return=<reason>"), or exits
  * to the XMB when there is none or the chain-load fails.
  *
  * @param reason quit | error | home | oom

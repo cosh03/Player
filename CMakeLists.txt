@@ -1456,7 +1456,7 @@ elseif(PLAYER_CONSOLE_PORT AND NOT PLAYER_TARGET_PLATFORM STREQUAL "libretro")
 			"LINKER:-u,sceIoOpen,-u,sceIoWrite,-u,sceIoClose,-u,sceIoLseek32,-u,sceIoRead,-u,sceIoLseek"
 			"LINKER:-u,sceIoDopen,-u,sceIoDread,-u,sceIoDclose,-u,sceIoRemove,-u,sceIoMkdir,-u,sceIoChdir"
 			"LINKER:-u,sceIoSync,-u,sceIoGetstat")
-		# Every way out goes through psp_leave (platform/psp/main.cpp), so a game started by the TUPRP
+		# Every way out goes through psp_leave (platform/psp/main.cpp), so a game started by the PSPURP
 		# launcher returns to it: libc's exit/_exit/abort/assert (libcglue would go to the XMB) are wrapped,
 		# and _sbrk to learn the heap size for lastrun.log and the cache limits.
 		target_link_options(easyrpg-player PRIVATE
@@ -1487,7 +1487,7 @@ elseif(PLAYER_CONSOLE_PORT AND NOT PLAYER_TARGET_PLATFORM STREQUAL "libretro")
 			VERBATIM)
 		create_pbp_file(
 			TARGET easyrpg-player
-			TITLE "EasyRPG Player"
+			TITLE "PSPURP RPG Maker"
 			# Let the game use all memory of PSP-2000/3000 (64 MB), the default is 24 MB
 			MEMSIZE 1
 			ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/psp/ICON0.PNG"

@@ -34,7 +34,7 @@
 #endif
 
 #ifdef PLAYER_PSP
-// Folder for config.ini and the log when started by the TUPRP launcher (platform/psp/main.cpp)
+// Folder for config.ini and the log when started by the PSPURP launcher (platform/psp/main.cpp)
 extern std::string psp_config_dir;
 #endif
 
@@ -177,7 +177,7 @@ FilesystemView Game_Config::GetGlobalConfigFilesystem() {
 #elif defined(__vita__)
 		path = "ux0:/data/easyrpg-player";
 #elif defined(PLAYER_PSP)
-		// Standalone EBOOTs share ms0:/PSP/GAME/EasyRPG; the TUPRP launcher's engine keeps its
+		// Standalone EBOOTs share ms0:/PSP/GAME/EasyRPG; the PSPURP launcher's engine keeps its
 		// config.ini next to its EBOOT (set in platform/psp/main.cpp)
 		path = psp_config_dir.empty() ? "ms0:/PSP/GAME/EasyRPG" : psp_config_dir;
 #elif defined(__PS4__)

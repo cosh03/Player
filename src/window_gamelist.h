@@ -58,12 +58,6 @@ public:
 	 */
 	FileFinder::FsEntry GetFilesystemEntry() const;
 
-	/** @return the selected entry (ROM games carry rom_kind) */
-	const FileFinder::GameEntry& GetGameEntry() const;
-
-	/** @return the directory that is listed */
-	FilesystemView GetBaseFilesystem() const;
-
 private:
 	FilesystemView base_fs;
 	std::vector<FileFinder::GameEntry> game_entries;

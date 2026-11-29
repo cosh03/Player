@@ -97,13 +97,13 @@ unsigned psp_heap_kb() {
 std::string psp_project_path;
 #endif
 
-// Path of this EBOOT (argv[0]): RetroArch cores started for ROM games come back here
+// Path of this EBOOT (argv[0]): kernel_functions.prx is looked for next to it when returning
 std::string psp_eboot_path;
 
-// TUPRP launcher (argv[2]): EBOOT started when the game quits instead of the XMB; empty = XMB
+// PSPURP launcher (argv[2]): EBOOT started when the game quits instead of the XMB; empty = XMB
 std::string psp_return_eboot;
 
-// Folder for config.ini and the log when started by the TUPRP launcher (the engine EBOOT's
+// Folder for config.ini and the log when started by the PSPURP launcher (the engine EBOOT's
 // folder); empty = the shared ms0:/PSP/GAME/EasyRPG of standalone EBOOTs (game_config.cpp)
 std::string psp_config_dir;
 
@@ -143,7 +143,7 @@ namespace {
 	volatile bool return_started = false;
 }
 
-// The one way out of the program (leave.h): chain-loads the return EBOOT when the TUPRP launcher started
+// The one way out of the program (leave.h): chain-loads the return EBOOT when the PSPURP launcher started
 // the game, else the XMB. lastrun.log gets exit= (first caller only) and leave= right before.
 void psp_leave(const char* reason) {
 	// HOME -> "Quit game? Yes" goes to the XMB like every PSP game (exit=home + leave=xmb, sceKernelExitGame), never to
@@ -358,7 +358,7 @@ int main(int argc, char* argv[]) {
 
 	std::string project_path;
 	if (argc > 1 && argv[1] && argv[1][0] && argv[1][0] != '-') {
-		// TUPRP launcher: argv[1] = game folder, argv[2] = EBOOT to return to ("none" = XMB).
+		// PSPURP launcher: argv[1] = game folder, argv[2] = EBOOT to return to ("none" = XMB).
 		// Saves stay in the game folder, config.ini and the log go next to this EBOOT.
 		project_path = argv[1];
 		while (project_path.size() > 1 && project_path.back() == '/') {
@@ -375,7 +375,7 @@ int main(int argc, char* argv[]) {
 	args.push_back("--project-path");
 	args.push_back(project_path);
 
-	// lastrun.log in the game folder (format: tuprp-launcher docs/lastrun.md)
+	// lastrun.log in the game folder (format: tuprp-launcher/DESIGN.md, lastrun.log)
 	{
 		std::string name = project_path;
 		auto slash = name.find_last_of('/');

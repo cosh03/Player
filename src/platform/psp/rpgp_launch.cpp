@@ -1,4 +1,5 @@
-/* Shared with the standalone loader (psp-easyrpg/retro-launcher, rpgp_launch.c): keep both in sync. */
+/* Return-to-launcher chain-load; the kernel_functions stub and prx loading are shared with the
+ * standalone retro loader (psp-easyrpg/retro-launcher, rpgp_launch.c): keep both in sync. */
 #include "rpgp_launch.h"
 #include <pspkernel.h>
 #include <sys/stat.h>
@@ -56,22 +57,6 @@ static int exists(const char *p) {
 	return stat(p, &st) == 0;
 }
 
-const char *rpgp_core_for_kind(const char *kind) {
-	if (!kind) return NULL;
-	if (!strcmp(kind, "gba")) return "gpsp";
-	if (!strcmp(kind, "gb") || !strcmp(kind, "gbc")) return "gambatte";
-	if (!strcmp(kind, "nes")) return "quicknes";
-	return NULL;
-}
-
-static const char *core_label(const char *core) {
-	if (!strcmp(core, "gpsp")) return "Game Boy Advance (gpSP)";
-	if (!strcmp(core, "gambatte")) return "Game Boy / Game Boy Color (Gambatte)";
-	if (!strcmp(core, "quicknes")) return "NES (QuickNES)";
-	if (!strcmp(core, "fceumm")) return "NES (FCEUmm)";
-	return core;
-}
-
 static int prx_loaded = 0;
 
 /* Loads kernel_functions.prx into the kernel partition (as RetroArch does with
@@ -108,11 +93,11 @@ int rpgp_return_to(const char *ret, const char *self, const char *reason) {
 	prx_next_to(self, prx[0], sizeof prx[0]);
 	prx_next_to(ret, prx[1], sizeof prx[1]);
 	snprintf(prx[2], sizeof prx[2], "%s/kernel_functions.prx", RPGP_RA_DIR);
-	/* argv[0] = the EBOOT itself, argv[1] = "tuprp-return=<reason>": the launcher starts on its home
+	/* argv[0] = the EBOOT itself, argv[1] = "pspurp-return=<reason>": the launcher starts on its home
 	 * screen and knows it was returned to (it then ignores a leftover HOME exit request) */
 	n = snprintf(argp, sizeof argp, "%s", ret) + 1;
 	if (reason && *reason)
-		n += snprintf(argp + n, sizeof argp - n, "tuprp-return=%s", reason) + 1;
+		n += snprintf(argp + n, sizeof argp - n, "pspurp-return=%s", reason) + 1;
 	if (n > (int)sizeof argp) return -1;
 	for (i = 0; i < 3 && !prx_loaded; ++i) {
 		if (prx[i][0] && exists(prx[i]) && load_prx(prx[i]) >= 0)
@@ -132,50 +117,4 @@ int rpgp_return_to(const char *ret, const char *self, const char *reason) {
 		sceKernelLoadExec(ret, &param);
 	}
 	return -2;
-}
-
-int rpgp_chain_core(const char *ra_dir, const char *core, const char *rom,
-                    const char *ret, char *err, int errlen) {
-	static char eboot[256], core_pbp[256], prx[256], argp[768];
-	int n, id;
-	if (!ra_dir || !*ra_dir) ra_dir = RPGP_RA_DIR;
-	if (!core || !*core) {
-		snprintf(err, errlen, "This game does not say which emulator it needs.\n\nAdd it again with RPG Pocket on your computer.");
-		return -1;
-	}
-	if (!rom || !*rom || !exists(rom)) {
-		snprintf(err, errlen, "The game file is missing:\n%s\n\nCopy the game to the memory stick again with RPG Pocket.", rom ? rom : "");
-		return -2;
-	}
-	snprintf(eboot, sizeof eboot, "%s/EBOOT.PBP", ra_dir);
-	snprintf(prx, sizeof prx, "%s/kernel_functions.prx", ra_dir);
-	snprintf(core_pbp, sizeof core_pbp, "%s/cores/%s_libretro.PBP", ra_dir, core);
-	if (!exists(core_pbp) && !strcmp(core, "quicknes")) { /* NES fallback */
-		snprintf(core_pbp, sizeof core_pbp, "%s/cores/fceumm_libretro.PBP", ra_dir);
-		if (exists(core_pbp)) core = "fceumm";
-		else snprintf(core_pbp, sizeof core_pbp, "%s/cores/quicknes_libretro.PBP", ra_dir);
-	}
-	if (!exists(core_pbp)) {
-		snprintf(err, errlen, "The %s emulator is not on the memory stick.\n\nMissing: %s\n\nIn RPG Pocket on your computer, sync the memory stick\nto install it.", core_label(core), core_pbp);
-		return -3;
-	}
-	if (!exists(eboot) || !exists(prx)) {
-		snprintf(err, errlen, "RetroArch is not installed correctly.\n\nMissing: %s\n\nIn RPG Pocket on your computer, sync the memory stick\nto install it.", exists(eboot) ? prx : eboot);
-		return -4;
-	}
-	if ((id = load_prx(prx)) < 0) {
-		snprintf(err, errlen, "Could not start the game (helper error %08X).\n\nThis needs custom firmware (CFW).", id);
-		return -5;
-	}
-	/* argv: RetroArch EBOOT, content, [return EBOOT] */
-	n = snprintf(argp, sizeof argp, "%s", eboot) + 1;
-	n += snprintf(argp + n, sizeof argp - n, "%s", rom) + 1;
-	if (ret && *ret && strcmp(ret, "none"))
-		n += snprintf(argp + n, sizeof argp - n, "%s", ret) + 1;
-	if (n > (int)sizeof argp) n = sizeof argp;
-	printf("rpgp: LoadExec %s argv0=%s argv1=%s argv2=%s\n", core_pbp, eboot, rom,
-	       (ret && *ret && strcmp(ret, "none")) ? ret : "-");
-	exitspawn_kernel(core_pbp, n, argp);
-	snprintf(err, errlen, "Could not start the %s emulator.\n\n%s", core_label(core), core_pbp);
-	return -6;
 }

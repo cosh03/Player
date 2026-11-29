@@ -365,7 +365,7 @@ void Output::ErrorStr(std::string const& err) {
 	Player::exit_code = EXIT_FAILURE;
 
 #if defined(PLAYER_PSP)
-	// Back to the TUPRP launcher when it started the game, else the XMB (platform/psp/main.cpp)
+	// Back to the PSPURP launcher when it started the game, else the XMB (platform/psp/main.cpp)
 	psp_leave("error");
 #endif
 
