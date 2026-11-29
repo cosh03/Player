@@ -40,7 +40,6 @@ namespace {
 
 	bool cache_valid = false;
 	SlotInfo slots[EngineSave::kSpecialSlotCount];
-	int next_autosave = 0;
 
 	bool autosave_pending = false;
 	int frames_at_rest = 0; // free play since the last engine save
@@ -57,8 +56,6 @@ namespace {
 		cache_valid = true;
 
 		auto fs = FileFinder::Save();
-		double oldest = 0.0;
-		next_autosave = 0;
 		for (int i = 0; i < EngineSave::kSpecialSlotCount; ++i) {
 			slots[i] = {};
 			if (!fs) {
@@ -75,19 +72,6 @@ namespace {
 				if (save) {
 					slots[i].timestamp = save->title.timestamp;
 				}
-			}
-		}
-
-		// Rotation continues with a missing autosave or else the oldest one
-		for (int i = 0; i < EngineSave::kAutosaveCount; ++i) {
-			const auto& s = slots[1 + i];
-			if (!s.exists) {
-				next_autosave = i;
-				break;
-			}
-			if (i == 0 || s.timestamp < oldest) {
-				oldest = s.timestamp;
-				next_autosave = i;
 			}
 		}
 	}
@@ -113,8 +97,8 @@ int EngineSave::QuickSlot() {
 	return FirstSpecialSlot();
 }
 
-int EngineSave::AutosaveSlot(int i) {
-	return FirstSpecialSlot() + 1 + i;
+int EngineSave::AutosaveSlot() {
+	return FirstSpecialSlot() + 1;
 }
 
 int EngineSave::FirstSpecialSlot() {
@@ -127,8 +111,8 @@ std::string EngineSave::SlotLabel(int slot) {
 	if (i == 0) {
 		return "Quick save";
 	}
-	if (i > 0 && i <= kAutosaveCount) {
-		return fmt::format("Autosave {}", i);
+	if (i == 1) {
+		return "Autosave";
 	}
 	return {};
 }
@@ -188,10 +172,8 @@ bool EngineSave::SaveQuick() {
 
 bool EngineSave::SaveAuto() {
 	FillCache();
-	const int i = next_autosave;
-	bool ok = WriteSlot(1 + i);
-	Output::Debug("Autosave to slot {}: {}", AutosaveSlot(i), ok ? "ok" : "failed");
-	next_autosave = (i + 1) % kAutosaveCount;
+	bool ok = WriteSlot(1);
+	Output::Debug("Autosave to slot {}: {}", AutosaveSlot(), ok ? "ok" : "failed");
 	autosave_pending = false;
 	frames_since_autosave = 0;
 	return ok;

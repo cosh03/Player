@@ -92,7 +92,7 @@ namespace ConfigEnum {
 struct Game_ConfigPlayer {
 	StringConfigParam autobattle_algo{ "", "", "", "", "" };
 	StringConfigParam enemyai_algo{ "", "", "", "", "" };
-	BoolConfigParam autosave{ "Autosave", "Save to 3 rotating slots after map changes, won battles and every 5 min", "Player", "Autosave", true };
+	BoolConfigParam autosave{ "Autosave", "Save to one slot after map changes, won battles and every 5 min", "Player", "Autosave", true };
 	BoolConfigParam settings_autosave{ "Save settings on exit", "Automatically save the settings on exit", "Player", "SettingsAutosave", false };
 	BoolConfigParam settings_in_title{ "Show settings on title screen", "Display settings menu item on the title screen", "Player", "SettingsInTitle", false };
 	BoolConfigParam settings_in_menu{ "Show settings in menu", "Display settings menu item on the menu screen", "Player", "SettingsInMenu", false };

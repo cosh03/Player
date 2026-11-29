@@ -21,30 +21,32 @@
 #include <string>
 
 /**
- * Engine-managed savegames: one quick save slot and rotating autosave slots.
+ * Engine-managed savegames: one quick save slot and one autosave slot.
  *
  * They are ordinary SaveNN.lsd files placed directly after the game's regular slots
- * (MaxSaveFiles + 1 is the quick save, the next ones are the autosaves), so they never
+ * (MaxSaveFiles + 1 is the quick save, MaxSaveFiles + 2 the autosave), so they never
  * overwrite a slot the player can pick and any EasyRPG Player can load them.
  * Writing them does not touch game-visible state (save count, last save slot).
+ * The autosave is overwritten every time. Earlier builds rotated three autosaves
+ * (MaxSaveFiles + 2..4); the extra files are ignored now.
  *
  * Saving only happens on the main thread, from Scene_Map, when the map is "at rest"
  * (see Scene_Map::IsAtRest).
  */
 namespace EngineSave {
-	constexpr int kAutosaveCount = 3;
+	constexpr int kAutosaveCount = 1;
 	constexpr int kSpecialSlotCount = 1 + kAutosaveCount;
 
 	/** @return 1-based slot id of the quick save */
 	int QuickSlot();
 
-	/** @return 1-based slot id of autosave i (0-based) */
-	int AutosaveSlot(int i);
+	/** @return 1-based slot id of the autosave */
+	int AutosaveSlot();
 
 	/** @return 1-based id of the first engine slot (== QuickSlot) */
 	int FirstSpecialSlot();
 
-	/** @return "Quick save" / "Autosave N" for an engine slot, empty for a regular slot */
+	/** @return "Quick save" / "Autosave" for an engine slot, empty for a regular slot */
 	std::string SlotLabel(int slot);
 
 	/** @return true when the autosave option is enabled */
@@ -65,7 +67,7 @@ namespace EngineSave {
 	/** Writes the quick save. Caller guarantees the map is at rest. */
 	bool SaveQuick();
 
-	/** Writes the next autosave slot (oldest first). Caller guarantees the map is at rest. */
+	/** Overwrites the autosave. Caller guarantees the map is at rest. */
 	bool SaveAuto();
 
 	/** Loads the quick save (from Scene_Map). */
