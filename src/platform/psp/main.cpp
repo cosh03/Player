@@ -18,12 +18,14 @@
 #include <pspkernel.h>
 #include <pspthreadman.h>
 #include <psppower.h>
+#include <pspsdk.h>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
 #include <string>
 #include <vector>
 #include "player.h"
+#include "rpgp_launch.h"
 
 #include <cerrno>
 #include <sys/types.h>
@@ -55,6 +57,13 @@ std::string psp_project_path;
 // Path of this EBOOT (argv[0]): RetroArch cores started for ROM games come back here
 std::string psp_eboot_path;
 
+// TUPRP launcher (argv[2]): EBOOT started when the game quits instead of the XMB; empty = XMB
+std::string psp_return_eboot;
+
+// Folder for config.ini and the log when started by the TUPRP launcher (the engine EBOOT's
+// folder); empty = the shared ms0:/PSP/GAME/EasyRPG of standalone EBOOTs (game_config.cpp)
+std::string psp_config_dir;
+
 // Set by the HOME button callback, checked by PspUi::ProcessEvents
 volatile bool psp_exit_requested = false;
 
@@ -85,6 +94,21 @@ void psp_arm_memory_reserve() {
 }
 
 namespace {
+	volatile bool return_started = false;
+}
+
+// Leaves the program: chain-loads the return EBOOT when there is one (only returns when that
+// fails), else the XMB. Called once the game has shut down (audio threads stopped, files closed):
+// at the end of main, and by Output::Error (libcglue's exit() skips atexit handlers).
+void psp_leave_game() {
+	if (!return_started && !psp_return_eboot.empty()) {
+		return_started = true;
+		rpgp_return_to(psp_return_eboot.c_str(), psp_eboot_path.c_str());
+	}
+	sceKernelExitGame();
+}
+
+namespace {
 	// Used when argv[0] does not contain the location of the EBOOT
 	constexpr const char* DEFAULT_PROJECT_PATH = "ms0:/PSP/GAME/EasyRPG";
 
@@ -93,7 +117,11 @@ namespace {
 	int ExitCallback(int /* arg1 */, int /* arg2 */, void* /* common */) {
 		psp_exit_requested = true;
 		sceKernelDelayThread(3 * 1000 * 1000);
-		sceKernelExitGame();
+		if (return_started) {
+			// The main thread is already starting the launcher
+			sceKernelDelayThread(3 * 1000 * 1000);
+		}
+		psp_leave_game();
 		return 0;
 	}
 
@@ -109,6 +137,11 @@ namespace {
 		if (thid >= 0) {
 			sceKernelStartThread(thid, 0, nullptr);
 		}
+	}
+
+	std::string ParentDir(const std::string& path) {
+		auto pos = path.find_last_of('/');
+		return pos == std::string::npos ? std::string() : path.substr(0, pos);
 	}
 
 	std::string GetProjectPath(const char* exe_path) {
@@ -146,6 +179,8 @@ static void LogHeapSize() {
 int main(int argc, char* argv[]) {
 	// Full speed before anything is loaded (also set again by PspUi)
 	scePowerSetClockFrequency(333, 333, 166);
+	// Invalid float operations give NaN/Inf instead of killing the program
+	pspSdkDisableFPUExceptions();
 	SetupCallbacks();
 #ifdef PLAYER_PSP_AUDIO_STATS
 	LogHeapSize();
@@ -153,12 +188,27 @@ int main(int argc, char* argv[]) {
 
 	psp_arm_memory_reserve();
 
-	std::vector<std::string> args(argv, argv + argc);
-
 	if (argc > 0 && argv[0]) {
 		psp_eboot_path = argv[0];
 	}
-	std::string project_path = GetProjectPath(argc > 0 ? argv[0] : nullptr);
+	std::vector<std::string> args = { psp_eboot_path };
+
+	std::string project_path;
+	if (argc > 1 && argv[1] && argv[1][0] && argv[1][0] != '-') {
+		// TUPRP launcher: argv[1] = game folder, argv[2] = EBOOT to return to ("none" = XMB).
+		// Saves stay in the game folder, config.ini and the log go next to this EBOOT.
+		project_path = argv[1];
+		while (project_path.size() > 1 && project_path.back() == '/') {
+			project_path.pop_back();
+		}
+		if (argc > 2 && argv[2] && argv[2][0] && std::string(argv[2]) != "none") {
+			psp_return_eboot = argv[2];
+		}
+		psp_config_dir = ParentDir(psp_eboot_path);
+	} else {
+		// Standalone: the EBOOT lives in the game folder (or in the folder of the game browser)
+		project_path = GetProjectPath(argc > 0 ? argv[0] : nullptr);
+	}
 	args.push_back("--project-path");
 	args.push_back(project_path);
 
@@ -179,7 +229,7 @@ int main(int argc, char* argv[]) {
 	Player::Init(std::move(args));
 	Player::Run();
 
-	// Back to the XMB (returning alone is not guaranteed to do that)
-	sceKernelExitGame();
+	// Back to the launcher or the XMB (returning alone is not guaranteed to do that)
+	psp_leave_game();
 	return Player::exit_code;
 }

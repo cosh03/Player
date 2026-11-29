@@ -3,6 +3,7 @@
 #include <pspkernel.h>
 #include <sys/stat.h>
 #include <pspmodulemgr.h>
+#include <psploadexec.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -73,6 +74,63 @@ static const char *core_label(const char *core) {
 
 static int prx_loaded = 0;
 
+/* Loads kernel_functions.prx into the kernel partition (as RetroArch does with
+ * pspSdkLoadStartModule(prx, PSP_MEMORY_PARTITION_KERNEL)); once per run. */
+static int load_prx(const char *prx) {
+	SceKernelLMOption opt;
+	int id;
+	if (prx_loaded) return 0;
+	memset(&opt, 0, sizeof opt);
+	opt.size = sizeof opt;
+	opt.mpidtext = opt.mpiddata = 1; /* kernel partition */
+	opt.access = 1;
+	id = sceKernelLoadModule(prx, 0, &opt);
+	if (id >= 0) {
+		int st = 0;
+		id = sceKernelStartModule(id, (int)strlen(prx) + 1, (void *)prx, &st, NULL);
+	}
+	if (id >= 0) prx_loaded = 1;
+	return id;
+}
+
+/* "<folder of path>/kernel_functions.prx" */
+static void prx_next_to(const char *path, char *out, int outlen) {
+	const char *slash = path ? strrchr(path, '/') : NULL;
+	if (!slash) { out[0] = 0; return; }
+	snprintf(out, outlen, "%.*s/kernel_functions.prx", (int)(slash - path), path);
+}
+
+int rpgp_return_to(const char *ret, const char *self) {
+	static char prx[3][256];
+	static char argp[512];
+	int i, n;
+	if (!ret || !*ret || !strcmp(ret, "none") || !exists(ret)) return -1;
+	prx_next_to(self, prx[0], sizeof prx[0]);
+	prx_next_to(ret, prx[1], sizeof prx[1]);
+	snprintf(prx[2], sizeof prx[2], "%s/kernel_functions.prx", RPGP_RA_DIR);
+	/* argv[0] = the EBOOT itself, nothing else: the launcher starts on its home screen */
+	n = snprintf(argp, sizeof argp, "%s", ret) + 1;
+	if (n > (int)sizeof argp) return -1;
+	for (i = 0; i < 3 && !prx_loaded; ++i) {
+		if (prx[i][0] && exists(prx[i]) && load_prx(prx[i]) >= 0)
+			printf("rpgp: loaded %s\n", prx[i]);
+	}
+	printf("rpgp: return to %s (%s)\n", ret, prx_loaded ? "kernel_functions" : "sceKernelLoadExec");
+	if (prx_loaded)
+		exitspawn_kernel(ret, n, argp);
+	/* no helper (or it returned): user-mode LoadExec, allowed for ms0: EBOOTs on some CFWs */
+	{
+		struct SceKernelLoadExecParam param;
+		memset(&param, 0, sizeof param);
+		param.size = sizeof param;
+		param.args = n;
+		param.argp = argp;
+		param.key = NULL;
+		sceKernelLoadExec(ret, &param);
+	}
+	return -2;
+}
+
 int rpgp_chain_core(const char *ra_dir, const char *core, const char *rom,
                     const char *ret, char *err, int errlen) {
 	static char eboot[256], core_pbp[256], prx[256], argp[768];
@@ -102,24 +160,9 @@ int rpgp_chain_core(const char *ra_dir, const char *core, const char *rom,
 		snprintf(err, errlen, "RetroArch is not installed correctly.\n\nMissing: %s\n\nIn RPG Pocket on your computer, sync the memory stick\nto install it.", exists(eboot) ? prx : eboot);
 		return -4;
 	}
-	if (!prx_loaded) {
-		/* same as RetroArch: pspSdkLoadStartModule(prx, PSP_MEMORY_PARTITION_KERNEL) */
-		SceKernelLMOption opt;
-		memset(&opt, 0, sizeof opt);
-		opt.size = sizeof opt;
-		opt.mpidtext = opt.mpiddata = 1; /* kernel partition */
-		opt.access = 1;
-		id = sceKernelLoadModule(prx, 0, &opt);
-		if (id >= 0) {
-			int st = 0;
-			id = sceKernelStartModule(id, (int)strlen(prx) + 1, prx, &st, NULL);
-		}
-		if (id >= 0) {
-			prx_loaded = 1;
-		} else {
-			snprintf(err, errlen, "Could not start the game (helper error %08X).\n\nThis needs custom firmware (CFW).", id);
-			return -5;
-		}
+	if ((id = load_prx(prx)) < 0) {
+		snprintf(err, errlen, "Could not start the game (helper error %08X).\n\nThis needs custom firmware (CFW).", id);
+		return -5;
 	}
 	/* argv: RetroArch EBOOT, content, [return EBOOT] */
 	n = snprintf(argp, sizeof argp, "%s", eboot) + 1;

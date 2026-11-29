@@ -22,6 +22,7 @@
 
 #include <pspaudio.h>
 #include <pspkernel.h>
+#include <pspsdk.h>
 #include <cstdint>
 #include <cstring>
 
@@ -93,6 +94,8 @@ namespace {
 volatile int psp_audio_error = 0;
 
 static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
+	// The decoders and the resampler use floats: NaN/Inf instead of an exception that kills the game
+	pspSdkDisableFPUExceptions();
 	int write = 0;
 
 	while (!instance->termStream) {
@@ -130,6 +133,7 @@ static int psp_mixer_thread(SceSize /* args */, void* /* argp */) {
 }
 
 static int psp_output_thread(SceSize /* args */, void* /* argp */) {
+	pspSdkDisableFPUExceptions();
 	int res = sceAudioSRCChReserve(samples_per_buf, samplerate, channels);
 	if (res < 0) {
 		// Output::Error must not run on this thread (it tears down the UI that owns this thread).

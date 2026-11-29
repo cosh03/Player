@@ -137,6 +137,8 @@ void Output::SetLogCallback(LogCallbackFn fn, LogCallbackUserData userdata) {
 
 #if defined(PLAYER_PSP)
 #include <pspthreadman.h>
+// platform/psp/main.cpp: chain-loads the TUPRP launcher (when it started the game) or exits to the XMB
+void psp_leave_game();
 namespace {
 	// Static initialisation runs on the main thread. Logging is not thread safe: on the PSP the
 	// audio threads preempt the main thread at any point, so messages from them are dropped.
@@ -322,6 +324,11 @@ void Output::ErrorStr(std::string const& err) {
 	}
 
 	Player::exit_code = EXIT_FAILURE;
+
+#if defined(PLAYER_PSP)
+	// Back to the TUPRP launcher when it started the game, else the XMB (platform/psp/main.cpp)
+	psp_leave_game();
+#endif
 
 	// FIXME: No idea how to indicate error from core in libretro
 	exit(Player::exit_code);
