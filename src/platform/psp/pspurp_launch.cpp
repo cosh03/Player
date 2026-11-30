@@ -1,6 +1,6 @@
 /* Return-to-launcher chain-load; the kernel_functions stub and prx loading are shared with the
- * standalone retro loader (psp-easyrpg/retro-launcher, rpgp_launch.c): keep both in sync. */
-#include "rpgp_launch.h"
+ * standalone retro loader (psp-easyrpg/retro-launcher, pspurp_launch.c): keep both in sync. */
+#include "pspurp_launch.h"
 #include <pspkernel.h>
 #include <sys/stat.h>
 #include <pspmodulemgr.h>
@@ -85,14 +85,14 @@ static void prx_next_to(const char *path, char *out, int outlen) {
 	snprintf(out, outlen, "%.*s/kernel_functions.prx", (int)(slash - path), path);
 }
 
-int rpgp_return_to(const char *ret, const char *self, const char *reason) {
+int pspurp_return_to(const char *ret, const char *self, const char *reason) {
 	static char prx[3][256];
 	static char argp[512];
 	int i, n;
 	if (!ret || !*ret || !strcmp(ret, "none") || !exists(ret)) return -1;
 	prx_next_to(self, prx[0], sizeof prx[0]);
 	prx_next_to(ret, prx[1], sizeof prx[1]);
-	snprintf(prx[2], sizeof prx[2], "%s/kernel_functions.prx", RPGP_RA_DIR);
+	snprintf(prx[2], sizeof prx[2], "%s/kernel_functions.prx", PSPURP_RA_DIR);
 	/* argv[0] = the EBOOT itself, argv[1] = "pspurp-return=<reason>": the launcher starts on its home
 	 * screen and knows it was returned to (it then ignores a leftover HOME exit request) */
 	n = snprintf(argp, sizeof argp, "%s", ret) + 1;
@@ -101,9 +101,9 @@ int rpgp_return_to(const char *ret, const char *self, const char *reason) {
 	if (n > (int)sizeof argp) return -1;
 	for (i = 0; i < 3 && !prx_loaded; ++i) {
 		if (prx[i][0] && exists(prx[i]) && load_prx(prx[i]) >= 0)
-			printf("rpgp: loaded %s\n", prx[i]);
+			printf("pspurp: loaded %s\n", prx[i]);
 	}
-	printf("rpgp: return to %s (%s)\n", ret, prx_loaded ? "kernel_functions" : "sceKernelLoadExec");
+	printf("pspurp: return to %s (%s)\n", ret, prx_loaded ? "kernel_functions" : "sceKernelLoadExec");
 	if (prx_loaded)
 		exitspawn_kernel(ret, n, argp);
 	/* no helper (or it returned): user-mode LoadExec, allowed for ms0: EBOOTs on some CFWs */

@@ -33,7 +33,7 @@
 #include "player.h"
 #include "lastrun.h"
 #include "leave.h"
-#include "rpgp_launch.h"
+#include "pspurp_launch.h"
 
 #ifndef PLAYER_PSP_VERSION
 #  define PLAYER_PSP_VERSION "unknown"
@@ -157,7 +157,7 @@ void psp_leave(const char* reason) {
 		return_started = true;
 		lr_leave(psp_return_eboot.c_str());
 		// Only returns when the chain-load failed
-		rpgp_return_to(psp_return_eboot.c_str(), psp_eboot_path.c_str(), reason);
+		pspurp_return_to(psp_return_eboot.c_str(), psp_eboot_path.c_str(), reason);
 		lr_line("note", "chain-load failed");
 	}
 	lr_leave(nullptr);
@@ -375,7 +375,7 @@ int main(int argc, char* argv[]) {
 	args.push_back("--project-path");
 	args.push_back(project_path);
 
-	// lastrun.log in the game folder (format: tuprp-launcher/DESIGN.md, lastrun.log)
+	// lastrun.log in the game folder (format: pspurp-launcher/DESIGN.md, lastrun.log)
 	{
 		std::string name = project_path;
 		auto slash = name.find_last_of('/');

@@ -715,8 +715,8 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "psp")
 		src/platform/psp/lastrun.h
 		src/platform/psp/leave.h
 		src/platform/psp/psp_input_buttons.cpp
-		src/platform/psp/rpgp_launch.cpp
-		src/platform/psp/rpgp_launch.h
+		src/platform/psp/pspurp_launch.cpp
+		src/platform/psp/pspurp_launch.h
 		src/platform/psp/ui.cpp
 		src/platform/psp/ui.h)
 elseif(PLAYER_TARGET_PLATFORM STREQUAL "switch")
