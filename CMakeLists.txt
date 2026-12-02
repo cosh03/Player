@@ -715,10 +715,15 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "psp")
 		src/platform/psp/lastrun.h
 		src/platform/psp/leave.h
 		src/platform/psp/psp_input_buttons.cpp
+		src/platform/psp/pspurp_controls.c
+		src/platform/psp/pspurp_controls.h
+		src/platform/psp/pspurp_controls_presets.h
 		src/platform/psp/pspurp_launch.cpp
 		src/platform/psp/pspurp_launch.h
 		src/platform/psp/ui.cpp
 		src/platform/psp/ui.h)
+	# the project has no C language enabled; the shared PSPURP parser also compiles as C++
+	set_source_files_properties(src/platform/psp/pspurp_controls.c PROPERTIES LANGUAGE CXX)
 elseif(PLAYER_TARGET_PLATFORM STREQUAL "switch")
 	target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_UI=NxUi PLAYER_NINTENDO)
 	find_package(OpenGL CONFIG REQUIRED)

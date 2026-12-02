@@ -50,6 +50,11 @@ std::unique_ptr<Input::Source> Input::Source::Create(
 	return std::make_unique<Input::UiSource>(cfg, std::move(directions));
 }
 
+#ifdef PLAYER_PSP
+// PSPURP per-game controls.cfg: buttons pressed through remapped PSP inputs (platform/psp/ui.cpp)
+extern std::bitset<Input::BUTTON_COUNT> psp_ctl_buttons;
+#endif
+
 void Input::UiSource::DoUpdate(bool system_only) {
 	keystates = DisplayUi->GetKeyStates();
 
@@ -89,6 +94,14 @@ void Input::UiSource::DoUpdate(bool system_only) {
 			pressed_buttons[bm.first] = pressed_buttons[bm.first] || keystates[bm.second] || keystates_virtual[bm.second];
 		}
 	}
+
+#ifdef PLAYER_PSP
+	for (int i = 0; i < Input::BUTTON_COUNT; ++i) {
+		if (psp_ctl_buttons[i] && (!system_only || Input::IsSystemButton(static_cast<Input::InputButton>(i)))) {
+			pressed_buttons[i] = true;
+		}
+	}
+#endif
 
 #if defined(USE_JOYSTICK_AXIS) && defined(SUPPORT_JOYSTICK_AXIS)
 	if (!system_only && move_with != ConfigEnum::MoveWith::DpadOnly) {

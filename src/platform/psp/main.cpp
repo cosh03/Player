@@ -93,9 +93,8 @@ unsigned psp_heap_kb() {
 	return heap_bytes / 1024;
 }
 
-#ifdef PLAYER_PSP_EMU_DEBUG
+// Game folder (also where the PSPURP controls.cfg is read from, ui.cpp)
 std::string psp_project_path;
-#endif
 
 // Path of this EBOOT (argv[0]): kernel_functions.prx is looked for next to it when returning
 std::string psp_eboot_path;
@@ -387,10 +386,10 @@ int main(int argc, char* argv[]) {
 		WriteMemLine("mem");
 	}
 
+	psp_project_path = project_path;
 #ifdef PLAYER_PSP_EMU_DEBUG
 	// Emulator test builds only (crashes real hardware): extra command line options, e.g.
 	// --new-game --start-map-id 11 --start-position 12 11
-	psp_project_path = project_path;
 	if (FILE* extra = std::fopen((project_path + "/psp-args.txt").c_str(), "r")) {
 		char word[256];
 		while (std::fscanf(extra, "%255s", word) == 1) {

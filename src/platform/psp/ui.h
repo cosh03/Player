@@ -68,6 +68,7 @@ public:
 
 private:
 	bool r_in_combo = false;
+	bool r_for_game = false; // R as the game sees it (not part of Select + R)
 	int frame_width = 0;
 	int frame_height = 0;
 

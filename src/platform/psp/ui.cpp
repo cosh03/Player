@@ -30,6 +30,11 @@
 #include <cstring>
 #include "lastrun.h"
 #include "leave.h"
+#include "input_buttons.h"
+#include "pspurp_controls.h"
+#include <bitset>
+#include <string>
+#include <vector>
 #include <pspctrl.h>
 #include <pspdisplay.h>
 #include <psppower.h>
@@ -117,6 +122,59 @@ extern volatile int psp_audio_error;
 extern volatile bool psp_memory_reserve_used;
 void psp_arm_memory_reserve();
 
+// ---- PSPURP per-game controls.cfg (docs/CONTROLS.md in pspurp-launcher), loaded once at the first poll.
+// An input the file (or its preset) maps presses EasyRPG buttons directly (rpg:<button>) and its own
+// JOY_* key stays up, so config.ini bindings are left alone. No file: everything as before.
+std::bitset<Input::BUTTON_COUNT> psp_ctl_buttons;
+extern std::string psp_project_path;
+namespace {
+	enum { STICK_DPAD, STICK_OFF, STICK_ANALOG };
+	bool ctl_loaded, ctl_on;
+	int ctl_stick = STICK_DPAD;
+	bool ctl_mapped[PCTL_N];
+	std::vector<Input::InputButton> ctl_act[PCTL_N];
+
+	void LoadControls() {
+		ctl_loaded = true;
+		static pspurp_controls c;
+		if (!pspurp_controls_load(&c, psp_project_path.c_str(), "easyrpg")) {
+			return;
+		}
+		for (int i = 0; i < PCTL_N; ++i) {
+			if (!c.act[i][0]) {
+				continue; // not in the file or its preset: the PSP button keeps its JOY_* key
+			}
+			ctl_mapped[i] = true;
+			const char* p = c.act[i];
+			pspurp_action a;
+			while (pspurp_action_next(&p, &a)) {
+				if (!pctl_strieq(a.kind, "rpg")) {
+					continue;
+				}
+				bool found = false;
+				for (int b = 0; b < Input::BUTTON_COUNT; ++b) {
+					if (pctl_strieq(a.arg, Input::kInputButtonNames.tag(static_cast<Input::InputButton>(b)))) {
+						ctl_act[i].push_back(static_cast<Input::InputButton>(b));
+						found = true;
+						break;
+					}
+				}
+				if (!found) {
+					lr_line("note", (std::string("controls: unknown rpg:") + a.arg).c_str());
+				}
+			}
+		}
+		if (pctl_strieq(c.stick, "off")) {
+			ctl_stick = STICK_OFF;
+		} else if (pctl_strieq(c.stick, "analog") || pctl_strieq(c.stick, "mouse")) {
+			ctl_stick = STICK_ANALOG;
+		}
+		ctl_on = true;
+		lr_line("note", (std::string("controls: ") + (c.name[0] ? c.name : "game") + " (preset " +
+			(c.preset[0] ? c.preset : "-") + ") CROSS=" + c.act[PCTL_CROSS] + " CIRCLE=" + c.act[PCTL_CIRCLE]).c_str());
+	}
+}
+
 bool PspUi::ProcessEvents() {
 	if (psp_exit_requested) {
 		return false;
@@ -137,7 +195,21 @@ bool PspUi::ProcessEvents() {
 
 	SceCtrlData pad = {};
 	sceCtrlPeekBufferPositive(&pad, 1);
-	const unsigned int buttons = pad.Buttons;
+	if (!ctl_loaded) {
+		LoadControls();
+	}
+	unsigned int buttons = pad.Buttons;
+	if (ctl_on && ctl_stick == STICK_DPAD) {
+		// the stick acts as the d-pad inputs (so remapped UP/DOWN/LEFT/RIGHT follow it too)
+		const int sx = static_cast<int>(pad.Lx) - 128, sy = static_cast<int>(pad.Ly) - 128;
+		if (sx < -64) buttons |= PSP_CTRL_LEFT;
+		if (sx > 64) buttons |= PSP_CTRL_RIGHT;
+		if (sy < -64) buttons |= PSP_CTRL_UP;
+		if (sy > 64) buttons |= PSP_CTRL_DOWN;
+		pad.Lx = pad.Ly = 128;
+	} else if (ctl_on && ctl_stick == STICK_OFF) {
+		pad.Lx = pad.Ly = 128;
+	}
 
 	auto pressed = [buttons](unsigned int button) {
 		return (buttons & button) != 0;
@@ -165,11 +237,34 @@ bool PspUi::ProcessEvents() {
 	const bool r = pressed(PSP_CTRL_RTRIGGER);
 	if (!r) {
 		r_in_combo = false;
-	} else if (select && !keys[Input::Keys::JOY_SHOULDER_RIGHT]) {
+	} else if (select && !r_for_game) {
 		r_in_combo = true;
 	}
+	r_for_game = r && !r_in_combo;
 	keys[Input::Keys::JOY_OTHER_0] = r_in_combo;
-	keys[Input::Keys::JOY_SHOULDER_RIGHT] = r && !r_in_combo;
+	keys[Input::Keys::JOY_SHOULDER_RIGHT] = r_for_game;
+
+	psp_ctl_buttons.reset();
+	if (ctl_on) {
+		static const Input::Keys::InputKey joy[PCTL_N] = {
+			Input::Keys::JOY_DPAD_UP, Input::Keys::JOY_DPAD_DOWN, Input::Keys::JOY_DPAD_LEFT,
+			Input::Keys::JOY_DPAD_RIGHT, Input::Keys::JOY_A, Input::Keys::JOY_B, Input::Keys::JOY_X,
+			Input::Keys::JOY_Y, Input::Keys::JOY_SHOULDER_LEFT, Input::Keys::JOY_SHOULDER_RIGHT,
+			Input::Keys::JOY_START, Input::Keys::JOY_BACK };
+		for (int i = 0; i < PCTL_N; ++i) {
+			if (!ctl_mapped[i]) {
+				continue;
+			}
+			// R pressed with Select stays the reserved quick save menu (JOY_OTHER_0 above)
+			const bool down = i == PCTL_R ? r_for_game : pressed(pspurp_ctl_masks[i]);
+			keys[joy[i]] = false;
+			if (down) {
+				for (auto b : ctl_act[i]) {
+					psp_ctl_buttons[b] = true;
+				}
+			}
+		}
+	}
 
 	// The PSP only has one analog stick
 	auto normalize = [](unsigned char value) {
