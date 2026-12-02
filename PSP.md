@@ -140,4 +140,5 @@ Fixes here that are not PSP-specific (e.g. the mosaic transition) are meant to g
 ## License
 
 GNU General Public License v3.0 or later, the same as upstream EasyRPG Player: see [COPYING](COPYING).
-The PSP changes on this branch are under the same licence.
+The PSP changes on this branch are Copyright (c) 2026 PSPURP contributors, under the same licence; upstream
+copyright notices are unchanged.
