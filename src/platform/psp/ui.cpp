@@ -122,9 +122,11 @@ extern volatile int psp_audio_error;
 extern volatile bool psp_memory_reserve_used;
 void psp_arm_memory_reserve();
 
-// ---- PSPURP per-game controls.cfg (docs/CONTROLS.md in pspurp-launcher), loaded once at the first poll.
+// ---- PSPURP per-game controls.cfg (docs/CONTROLS.md in pspurp-launcher), loaded at the first poll.
 // An input the file (or its preset) maps presses EasyRPG buttons directly (rpg:<button>) and its own
 // JOY_* key stays up, so config.ini bindings are left alone. No file: everything as before.
+// Stage 3: the HOME menu rewrites controls.cfg and signals (PSPURP_CTL event flag); the mapping is then
+// rebuilt live. Buttons held across the swap stay silent until let go, so nothing sticks or fires twice.
 std::bitset<Input::BUTTON_COUNT> psp_ctl_buttons;
 extern std::string psp_project_path;
 namespace {
@@ -133,12 +135,20 @@ namespace {
 	int ctl_stick = STICK_DPAD;
 	bool ctl_mapped[PCTL_N];
 	std::vector<Input::InputButton> ctl_act[PCTL_N];
+	unsigned int ctl_mute; // PSP buttons held across a live reload: ignored until released
 
-	void LoadControls() {
+	// (re)builds the mapping; returns the preset id for the log
+	const char* LoadControls() {
 		ctl_loaded = true;
+		ctl_on = false;
+		ctl_stick = STICK_DPAD;
+		for (int i = 0; i < PCTL_N; ++i) {
+			ctl_mapped[i] = false;
+			ctl_act[i].clear();
+		}
 		static pspurp_controls c;
 		if (!pspurp_controls_load(&c, psp_project_path.c_str(), "easyrpg")) {
-			return;
+			return "built-in";
 		}
 		for (int i = 0; i < PCTL_N; ++i) {
 			if (!c.act[i][0]) {
@@ -172,6 +182,7 @@ namespace {
 		ctl_on = true;
 		lr_line("note", (std::string("controls: ") + (c.name[0] ? c.name : "game") + " (preset " +
 			(c.preset[0] ? c.preset : "-") + ") CROSS=" + c.act[PCTL_CROSS] + " CIRCLE=" + c.act[PCTL_CIRCLE]).c_str());
+		return c.preset[0] ? c.preset : "-";
 	}
 }
 
@@ -195,8 +206,13 @@ bool PspUi::ProcessEvents() {
 
 	SceCtrlData pad = {};
 	sceCtrlPeekBufferPositive(&pad, 1);
+	bool reloaded = false;
 	if (!ctl_loaded) {
 		LoadControls();
+		pspurp_controls_watch(psp_project_path.c_str());
+	} else if (pspurp_controls_changed()) {
+		lr_line("note", (std::string("controls: reloaded (preset ") + LoadControls() + ")").c_str());
+		reloaded = true;
 	}
 	unsigned int buttons = pad.Buttons;
 	if (ctl_on && ctl_stick == STICK_DPAD) {
@@ -210,6 +226,11 @@ bool PspUi::ProcessEvents() {
 	} else if (ctl_on && ctl_stick == STICK_OFF) {
 		pad.Lx = pad.Ly = 128;
 	}
+	if (reloaded) {
+		ctl_mute = buttons;
+	}
+	ctl_mute &= buttons;
+	buttons &= ~ctl_mute;
 
 	auto pressed = [buttons](unsigned int button) {
 		return (buttons & button) != 0;
@@ -265,6 +286,27 @@ bool PspUi::ProcessEvents() {
 			}
 		}
 	}
+#ifdef PCTL_RELOAD_SELFTEST
+	{ // PPSSPP test builds: log what each newly pressed PSP button does
+		static unsigned int prev;
+		const unsigned int edge = buttons & ~prev;
+		prev = buttons;
+		for (int i = 0; i < PCTL_N; ++i) {
+			if (!(edge & pspurp_ctl_masks[i])) {
+				continue;
+			}
+			std::string line = std::string("ctl: ") + pspurp_ctl_names[i] + " ->";
+			if (ctl_on && ctl_mapped[i]) {
+				for (auto b : ctl_act[i]) {
+					line += std::string(" rpg:") + Input::kInputButtonNames.tag(b);
+				}
+			} else {
+				line += " default";
+			}
+			lr_line("note", line.c_str());
+		}
+	}
+#endif
 
 	// The PSP only has one analog stick
 	auto normalize = [](unsigned char value) {
