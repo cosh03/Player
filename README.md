@@ -1,3 +1,9 @@
+> **PSPURP fork: RPG Maker 2000/2003 on PSP via EasyRPG.** This `psp-pspurp` branch is the PSP build of
+> EasyRPG Player used by [PSPURP](https://pspurp.quire-studio.com), the PSP Ultimate Revival Project:
+> play RPG Maker games such as Yume Nikki on a custom firmware PSP (PSP homebrew, tested on real hardware).
+> PSP-specific docs, build steps and credits: **[PSP.md](PSP.md)**. Desktop app:
+> [cosh03/pspurp](https://github.com/cosh03/pspurp). Everything below is upstream's README.
+
 # EasyRPG Player
 
 EasyRPG Player is a game interpreter to play RPG Maker 2000, 2003 and EasyRPG
