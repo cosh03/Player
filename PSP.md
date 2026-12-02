@@ -1,3 +1,5 @@
+<p align="center"><a href="https://github.com/cosh03/pspurp"><img src="https://raw.githubusercontent.com/cosh03/pspurp/main/assets/brand/pspurp-logo-horizontal-2x.png" width="568" alt="PSPURP – PSP Ultimate Revival Project"></a></p>
+
 # PSPURP – EasyRPG Player for PSP
 
 **RPG Maker 2000/2003 on PSP via EasyRPG.** Play RPG Maker 2000 and 2003 games (Yume Nikki and other
