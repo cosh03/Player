@@ -1,5 +1,5 @@
 /* Return-to-launcher chain-load; the kernel_functions stub and prx loading are shared with the
- * standalone retro loader (psp-easyrpg/retro-launcher, pspurp_launch.c): keep both in sync. */
+ * standalone retro loader (sibling repo retro-launcher, pspurp_launch.c): keep both in sync. */
 #include "pspurp_launch.h"
 #include <pspkernel.h>
 #include <sys/stat.h>
