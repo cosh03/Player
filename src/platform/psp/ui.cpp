@@ -338,6 +338,9 @@ namespace {
 		const size_t used = mi.uordblks;
 		if (used >= peak + 256 * 1024) {
 			peak = used;
+			if (!lr_card_ok()) {
+				return;   // card-write safety (lastrun.h): asleep or below the memory floor
+			}
 			if (FILE* f = std::fopen((psp_project_path + "/memory.txt").c_str(), "a")) {
 				std::fprintf(f, "peak_used_kb=%u heap_kb=%u map=%d\n", static_cast<unsigned>(used / 1024),
 					static_cast<unsigned>(mi.arena / 1024),

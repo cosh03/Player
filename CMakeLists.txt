@@ -711,6 +711,8 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "psp")
 		src/platform/psp/audio.cpp
 		src/platform/psp/audio.h
 		src/platform/psp/clock.h
+		src/platform/psp/card_write.cpp
+		src/platform/psp/card_write.h
 		src/platform/psp/lastrun.cpp
 		src/platform/psp/lastrun.h
 		src/platform/psp/leave.h

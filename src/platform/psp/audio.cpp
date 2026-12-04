@@ -19,6 +19,7 @@
 
 #include "audio.h"
 #include "output.h"
+#include "lastrun.h"
 
 #include <pspaudio.h>
 #include <pspkernel.h>
@@ -73,12 +74,14 @@ namespace {
 		volatile uint32_t underruns = 0;
 
 		void Record(uint32_t us) {
-			if (!file) file = std::fopen("ms0:/PSP/GAME/EasyRPG/audio-stats.txt", "w");
+			// card-write safety (lastrun.h): this file is never written while asleep or below the memory floor
+			const bool card_ok = lr_card_ok();
+			if (!file && card_ok) file = std::fopen("ms0:/PSP/GAME/EasyRPG/audio-stats.txt", "w");
 			++blocks;
 			sum_us += us;
 			if (us > max_us) max_us = us;
 			if (us > block_us) ++over_budget;
-			if (blocks % 64 == 0 && file) {
+			if (blocks % 64 == 0 && file && card_ok) {
 				std::fprintf(file, "blocks=%u avg_us=%u max_us=%u over_budget=%u underruns=%u budget_us=%u\n",
 					blocks, static_cast<unsigned>(sum_us / blocks), max_us, over_budget,
 					static_cast<unsigned>(underruns), block_us);

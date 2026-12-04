@@ -34,6 +34,7 @@
 #include "lastrun.h"
 #include "leave.h"
 #include "pspurp_launch.h"
+#include "card_write.h"
 
 #ifndef PLAYER_PSP_VERSION
 #  define PLAYER_PSP_VERSION "unknown"
@@ -154,6 +155,7 @@ void psp_leave(const char* reason) {
 	if (psp_exit_requested || !strcmp(reason, "home")) {
 		lr_home_exit_game();
 	}
+	psp_card_flush_at_exit();
 	lr_exit(reason);
 	if (!return_started && !psp_return_eboot.empty()) {
 		return_started = true;
@@ -239,9 +241,29 @@ namespace {
 		return 0;
 	}
 
+	// Sleep / standby: no card write may run across a suspend (HW 2026-12-04: the card's whole free space
+	// became one lost cluster chain). lr_suspend takes the card locks, waits for a write in flight and keeps
+	// them while asleep; card writes refused meanwhile stay pending (card_write.cpp).
+	int PowerCallback(int /* unknown */, int flags, void* /* common */) {
+		if (flags & (PSP_POWER_CB_SUSPENDING | PSP_POWER_CB_STANDBY)) {
+			lr_suspend(1);
+		} else if (flags & PSP_POWER_CB_RESUME_COMPLETE) {
+			lr_suspend(0);
+		}
+		return 0;
+	}
+
 	int CallbackThread(SceSize /* args */, void* /* argp */) {
 		int cbid = sceKernelCreateCallback("Exit Callback", ExitCallback, nullptr);
 		sceKernelRegisterExitCallback(cbid);
+		int pcb = sceKernelCreateCallback("Power Callback", PowerCallback, nullptr);
+		if (pcb >= 0 && scePowerRegisterCallback(-1, pcb) < 0) {
+			for (int slot = 0; slot < 16; ++slot) {
+				if (scePowerRegisterCallback(slot, pcb) >= 0) {
+					break;
+				}
+			}
+		}
 		sceKernelSleepThreadCB();
 		return 0;
 	}
@@ -296,6 +318,7 @@ namespace {
 void psp_lastrun_frame() {
 	static uint64_t period_start = 0, last = 0;
 	static unsigned frames = 0, worst_us = 0;
+	psp_card_retry();
 	const uint64_t now = sceKernelGetSystemTimeWide();
 	if (last == 0) {
 		lr_milestone("first_frame");
@@ -333,6 +356,9 @@ static void LogHeapSize() {
 	}
 	for (size_t i = 0; i < count; ++i) {
 		std::free(blocks[i]);
+	}
+	if (!lr_card_ok()) {
+		return;
 	}
 	if (FILE* f = std::fopen("ms0:/PSP/GAME/EasyRPG/memory.txt", "w")) {
 		std::fprintf(f, "heap_kb=%u\n", static_cast<unsigned>(count * 64));

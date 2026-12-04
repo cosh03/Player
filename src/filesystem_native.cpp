@@ -34,6 +34,9 @@
 #  include <sys/stat.h>
 #  include <fcntl.h>
 #endif
+#ifdef PLAYER_PSP
+#  include "platform/psp/card_write.h"
+#endif
 
 NativeFilesystem::NativeFilesystem(std::string base_path, FilesystemView parent_fs) : Filesystem(std::move(base_path), parent_fs) {
 }
@@ -84,7 +87,10 @@ std::streambuf* NativeFilesystem::CreateInputStreambuffer(std::string_view path,
 }
 
 std::streambuf* NativeFilesystem::CreateOutputStreambuffer(std::string_view path, std::ios_base::openmode mode) const {
-#ifdef USE_CUSTOM_FILEBUF
+#if defined(PLAYER_PSP)
+	// Card-write safety: collected in memory, written in one go when it is safe (platform/psp/card_write.h)
+	return new PspCardStreamBuf(ToString(path), (mode & std::ios_base::app) == std::ios_base::app);
+#elif defined(USE_CUSTOM_FILEBUF)
 	int flags = O_TRUNC;
 
 	if ((mode & std::ios_base::app) == std::ios_base::app) {
