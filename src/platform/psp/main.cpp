@@ -59,9 +59,12 @@ int ftruncate(int /* fd */, off_t /* length */) {
 
 PSP_MODULE_INFO("EasyRPG Player", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
-// Leave 1 MB of the user memory for the kernel. Negative = everything else, so the heap follows what the
-// console gives: ~23 MB on a PSP-1000, ~51 MB on a PSP-2000/3000/Street (EBOOT MEMSIZE=1, CMakeLists.txt)
+// Size <= 0 = the largest free block minus PSP_HEAP_THRESHOLD_SIZE_KB, so the heap follows what the console
+// gives: ~21 MB on a PSP-1000, ~49 MB on a PSP-2000/3000/Street (EBOOT MEMSIZE=1, CMakeLists.txt)
 PSP_HEAP_SIZE_KB(-1024);
+PSP_HEAP_THRESHOLD_SIZE_KB(3072);   // this PSPSDK ignores a negative heap size: the heap is the largest free block minus
+                                    // this threshold (default 512 KB). 3 MB stay outside it: thread stacks, audio and the
+                                    // PSPURP HOME menu's 272 KB overlay (without it HOME fell through to the XMB dialog)
 
 // Size of the libc heap block, measured when libcglue's _sbrk sets it up (linked with --wrap=_sbrk):
 // the heap size is not exported, and probing it by allocating until it fails crashes real hardware.
@@ -296,6 +299,7 @@ void psp_lastrun_frame() {
 	const uint64_t now = sceKernelGetSystemTimeWide();
 	if (last == 0) {
 		lr_milestone("first_frame");
+		lr_printf("mem", "after_init free_kb=%u max_kb=%u (the HOME menu overlay needs a 272 KB block)", (unsigned)sceKernelTotalFreeMemSize() / 1024, (unsigned)sceKernelMaxFreeMemSize() / 1024);
 		period_start = last = now;
 		return;
 	}
